@@ -1,0 +1,29 @@
+/* Gallery, My modules, profile, module view and the account forms. */
+
+.load-more { margin-top: 16px; }
+
+.cards + .muted, .rows + .muted { margin-top: 12px; }
+
+/* Module view */
+.view-title { display: grid; gap: 8px; min-width: 0; }
+.view-title h1 { overflow-wrap: anywhere; }
+.module-large {
+  height: min(70vh, 640px);
+  padding: 16px;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--c-thumb);
+  border-radius: var(--r-xl);
+}
+.module-about { display: grid; gap: 12px; max-width: 720px; }
+
+/* Profile */
+.profile-head { display: grid; gap: 10px; margin-bottom: 28px; }
+.profile-head .plain-text { max-width: 720px; }
+
+/* Sign in, sign up, account */
+.auth { margin: 0 auto; display: grid; gap: 16px; }
+.auth h1 { font-size: 28px; }
+.auth form .actions .btn { min-width: 10rem; }

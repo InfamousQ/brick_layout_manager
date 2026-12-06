@@ -1,0 +1,37 @@
+/* Front page (Claude Design "LEGO Layout Manager – Front page"). */
+
+.home { display: flex; flex-direction: column; gap: 32px; }
+
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px 40px;
+  padding: 24px 20px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-xl);
+}
+.hero-text { flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.hero h1 { font-size: 28px; line-height: 1.15; max-width: 640px; }
+.hero p { font-size: var(--fs-lg); color: var(--c-text-2); max-width: 600px; }
+.hero .actions { margin-top: 6px; gap: 10px; }
+.hero-art { flex: 1 1 200px; display: flex; justify-content: center; }
+.hero-art canvas { width: 200px; height: 200px; border-radius: 4px; }
+
+@media (min-width: 900px) {
+  .hero { padding: 28px 32px; }
+  .hero h1 { font-size: var(--fs-hero); }
+  .hero-art canvas { width: 220px; height: 220px; }
+}
+
+.welcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.welcome h1 { font-size: 28px; margin-bottom: 4px; }
+.welcome p { color: var(--c-muted); }
+@media (min-width: 900px) { .welcome h1 { font-size: var(--fs-h1); } }

@@ -1,0 +1,6 @@
+# Local settings and secrets – never committed.
+.env
+**/.env
+
+# Go build and module caches used by the Makefile.
+.cache/

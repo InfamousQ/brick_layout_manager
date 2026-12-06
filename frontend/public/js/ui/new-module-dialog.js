@@ -1,0 +1,75 @@
+// The New module dialog (ui/02): name, width and height (32 × 32, 1–128).
+// The module is created Hidden and opens in the editor (US-2.2).
+
+import { api } from '../core/api.js';
+import { h } from '../core/dom.js';
+import { navigate } from '../core/router.js';
+import { dialogId, openDialog } from './dialog.js';
+import { editorHref } from './module-card.js';
+import { stepper } from './stepper.js';
+
+export function openNewModuleDialog() {
+  const titleId = dialogId('new-title');
+  const nameId = dialogId('new-name');
+  const size = { width: 32, height: 32 };
+
+  const name = h('input', { id: nameId, class: 'input', type: 'text', maxlength: 100, placeholder: 'e.g. Corner shop', autocomplete: 'off' });
+  const errors = {
+    name: h('p', { class: 'field-error', hidden: true }),
+    width: h('p', { class: 'field-error', hidden: true }),
+    height: h('p', { class: 'field-error', hidden: true }),
+  };
+  const formError = h('p', { class: 'form-error', role: 'alert', hidden: true });
+  const steppers = ['width', 'height'].map((key) => {
+    const s = stepper({
+      id: dialogId(`new-${key}`), label: key === 'width' ? 'Width' : 'Height', value: 32, min: 1, max: 128,
+      onChange: (v) => {
+        size[key] = v;
+        s.set({ value: v });
+      },
+    });
+    return s;
+  });
+  const cancel = h('button', { type: 'button', class: 'btn btn-secondary btn-lg' }, 'Cancel');
+  const create = h('button', { type: 'submit', class: 'btn btn-lg' }, 'Create');
+
+  const form = h('form', { class: 'modal-body', novalidate: true },
+    h('h2', { id: titleId }, 'New module'),
+    h('div', { class: 'field' }, h('label', { for: nameId }, 'Name'), name, errors.name),
+    h('div', { class: 'field' },
+      h('span', { class: 'field-label' }, 'Size (studs) ', h('span', { class: 'quiet' }, '· can be changed later')),
+      h('div', { class: 'stepper-grid' }, steppers.map((s) => s.el)),
+      errors.width, errors.height,
+    ),
+    formError,
+    h('div', { class: 'actions-split' }, cancel, create),
+  );
+  const d = openDialog(form, { labelledBy: titleId });
+  cancel.addEventListener('click', () => d.close('cancel'));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    for (const el of [...Object.values(errors), formError]) el.hidden = true;
+    create.disabled = true;
+    try {
+      const { module } = await api('POST', '/api/modules', { name: name.value, ...size });
+      d.close('created');
+      navigate(editorHref(module));
+    } catch (err) {
+      let placed = false;
+      for (const [field, message] of Object.entries(err.fields ?? {})) {
+        if (errors[field]) {
+          errors[field].textContent = message;
+          errors[field].hidden = false;
+          placed = true;
+        }
+      }
+      if (!placed) {
+        formError.textContent = err.message;
+        formError.hidden = false;
+      }
+    } finally {
+      create.disabled = false;
+    }
+  });
+  name.focus();
+}

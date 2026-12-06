@@ -1,0 +1,11 @@
+# The build context is the repository root (as on apply.build).
+# Send only what the image needs: go.mod, go.sum, cmd/, internal/ and
+# frontend/. Everything else stays out.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!frontend/
+**/*_test.go
+**/.env

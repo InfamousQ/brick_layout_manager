@@ -1,0 +1,308 @@
+package web
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/alexedwards/scs/v2"
+	"github.com/go-chi/chi/v5"
+
+	"github.com/InfamousQ/brick_layout_manager/internal/auth"
+	"github.com/InfamousQ/brick_layout_manager/internal/db"
+	"github.com/InfamousQ/brick_layout_manager/internal/domain"
+)
+
+type api struct {
+	store    *db.Store
+	log      *slog.Logger
+	sessions *scs.SessionManager
+}
+
+// routes adds the endpoints that need a session. scs loads the session, then
+// loadUser finds the signed-in user.
+func (a *api) routes(r chi.Router) {
+	r.Use(a.sessions.LoadAndSave, a.loadUser)
+	r.Post("/auth/sign-up", a.signUp)
+	r.Post("/auth/sign-in", a.signIn)
+	r.Post("/auth/sign-out", a.signOut)
+	r.Get("/me", a.getMe)
+	r.Get("/gallery", a.gallery)
+	r.Get("/profiles/{id}", a.profile)
+	r.Get("/modules/{id}", a.module)
+
+	// Signed-in members only.
+	r.Group(func(r chi.Router) {
+		r.Use(requireUser)
+		r.Patch("/me", a.updateMe)
+		r.Get("/modules", a.myModules)
+		r.Post("/modules", a.createModule)
+		r.Put("/modules/{id}", a.saveModule)
+		r.Patch("/modules/{id}", a.renameModule)
+		r.Delete("/modules/{id}", a.deleteModule)
+		r.Put("/modules/{id}/visibility", a.setVisibility)
+		r.Post("/modules/{id}/duplicate", a.duplicateModule)
+		r.Get("/modules/{id}/history", a.moduleHistory)
+	})
+}
+
+func viewer(r *http.Request) domain.Viewer {
+	if u := currentUser(r); u != nil {
+		return domain.Viewer{UserID: u.ID, IsAdmin: u.HasRole("admin")}
+	}
+	return domain.Viewer{}
+}
+
+// --- Authentication ------------------------------------------------------------
+
+type credentials struct {
+	Email       string `json:"email"`
+	DisplayName string `json:"displayName"`
+	Password    string `json:"password"`
+}
+
+func (a *api) signUp(w http.ResponseWriter, r *http.Request) {
+	var in credentials
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	email := domain.NormalizeEmail(in.Email)
+	name := domain.NormalizeDisplayName(in.DisplayName)
+	if errs := domain.ValidateSignUp(email, name, in.Password); len(errs) > 0 {
+		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", errs)
+		return
+	}
+	user, err := a.store.CreateUser(r.Context(), db.NewUser{
+		ID: auth.NewID("u"), Email: email, DisplayName: name, PasswordHash: auth.HashPassword(in.Password),
+	})
+	switch {
+	case errors.Is(err, db.ErrEmailTaken):
+		writeFieldErrors(w, http.StatusConflict, "already_in_use", domain.FieldErrors{"email": "An account with this email already exists."})
+		return
+	case errors.Is(err, db.ErrDisplayNameTaken):
+		writeFieldErrors(w, http.StatusConflict, "already_in_use", domain.FieldErrors{"displayName": "This display name is taken."})
+		return
+	case err != nil:
+		a.serverError(w, err)
+		return
+	}
+	if err := a.startSession(r.Context(), user.ID); err != nil {
+		a.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"user": meJSON(user)})
+}
+
+func (a *api) signIn(w http.ResponseWriter, r *http.Request) {
+	var in credentials
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	user, err := a.store.UserByEmail(r.Context(), domain.NormalizeEmail(in.Email))
+	if err != nil && !errors.Is(err, db.ErrNotFound) {
+		a.serverError(w, err)
+		return
+	}
+	if errors.Is(err, db.ErrNotFound) || user.PasswordHash == "" {
+		auth.VerifyPassword(in.Password, auth.DummyHash()) // same time as a wrong password
+		writeError(w, http.StatusUnauthorized, "wrong_credentials", "Wrong email or password.")
+		return
+	}
+	ok, rehash, err := auth.VerifyPassword(in.Password, user.PasswordHash)
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "wrong_credentials", "Wrong email or password.")
+		return
+	}
+	// Checked only after the password, so blocking doesn't reveal accounts.
+	if user.Status != "active" {
+		writeError(w, http.StatusForbidden, "account_blocked", "This account has been blocked by an admin.")
+		return
+	}
+	if rehash {
+		if err := a.store.SetPasswordHash(r.Context(), user.ID, auth.HashPassword(in.Password)); err != nil {
+			a.log.Error("rehashing password", "error", err)
+		}
+	}
+	if err := a.startSession(r.Context(), user.ID); err != nil {
+		a.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": meJSON(user)})
+}
+
+// signOut ends this browser's session; scs then clears the cookie.
+func (a *api) signOut(w http.ResponseWriter, r *http.Request) {
+	if err := a.sessions.Destroy(r.Context()); err != nil {
+		a.serverError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- Own account -------------------------------------------------------------
+
+func meJSON(u db.User) map[string]any {
+	return map[string]any{
+		"id": u.ID, "email": u.Email, "displayName": u.DisplayName, "roles": u.Roles,
+		"emailConfirmed": u.EmailConfirmed, "bio": u.Bio, "websiteUrl": u.WebsiteURL,
+	}
+}
+
+func (a *api) getMe(w http.ResponseWriter, r *http.Request) {
+	u := currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"user": nil})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": meJSON(*u)})
+}
+
+func (a *api) updateMe(w http.ResponseWriter, r *http.Request) {
+	u := currentUser(r) // never nil: the route requires a user
+	var in struct {
+		DisplayName *string `json:"displayName"`
+		Bio         *string `json:"bio"`
+		WebsiteURL  *string `json:"websiteUrl"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	name, bio, website := u.DisplayName, u.Bio, u.WebsiteURL
+	if in.DisplayName != nil {
+		name = domain.NormalizeDisplayName(*in.DisplayName)
+	}
+	if in.Bio != nil {
+		bio = strings.TrimSpace(strings.ReplaceAll(*in.Bio, "\r\n", "\n"))
+	}
+	if in.WebsiteURL != nil {
+		website = strings.TrimSpace(*in.WebsiteURL)
+	}
+	if errs := domain.ValidateProfile(name, bio, website); len(errs) > 0 {
+		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", errs)
+		return
+	}
+	user, err := a.store.UpdateProfile(r.Context(), u.ID, name, bio, website)
+	switch {
+	case errors.Is(err, db.ErrDisplayNameTaken):
+		writeFieldErrors(w, http.StatusConflict, "already_in_use", domain.FieldErrors{"displayName": "This display name is taken."})
+		return
+	case err != nil:
+		a.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": meJSON(user)})
+}
+
+// --- Gallery, profiles, modules ------------------------------------------------
+
+const galleryPageSize = 24
+
+func moduleJSON(m db.Module, withNotes bool) map[string]any {
+	rects := make([]db.Rect, len(m.Rectangles))
+	copy(rects, m.Rectangles)
+	if !withNotes {
+		for i := range rects {
+			rects[i].Note = "" // left out of the JSON (rule 4)
+		}
+	}
+	return map[string]any{
+		"id": m.ID, "name": m.Name, "width": m.Width, "height": m.Height,
+		"visibility": m.Visibility, "description": m.Description, "projectUrl": m.ProjectURL,
+		"rectangles": rects,
+		"owner":      map[string]string{"id": m.OwnerID, "displayName": m.OwnerName},
+		"createdAt":  m.CreatedAt.UTC(),
+		"updatedAt":  m.UpdatedAt.UTC(),
+	}
+}
+
+func (a *api) gallery(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if utf8.RuneCountInString(q) > 100 {
+		q = string([]rune(q)[:100])
+	}
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	offset = max(0, min(offset, 10000))
+
+	list, err := a.store.Gallery(r.Context(), q, r.URL.Query().Get("owner"), galleryPageSize+1, offset)
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	var next any // null when there's nothing more
+	if len(list) > galleryPageSize {
+		list = list[:galleryPageSize]
+		next = offset + galleryPageSize
+	}
+	out := make([]any, 0, len(list))
+	for _, m := range list {
+		out = append(out, moduleJSON(m, false)) // the gallery is a public view: never notes
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"modules": out, "nextOffset": next})
+}
+
+func (a *api) profile(w http.ResponseWriter, r *http.Request) {
+	p, err := a.store.Profile(r.Context(), chi.URLParam(r, "id"))
+	if errors.Is(err, db.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "No such member.")
+		return
+	}
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profile": map[string]any{
+		"id": p.ID, "displayName": p.DisplayName, "bio": p.Bio, "websiteUrl": p.WebsiteURL,
+		"publicModules": p.PublicModules,
+	}})
+}
+
+func (a *api) module(w http.ResponseWriter, r *http.Request) {
+	m, err := a.store.Module(r.Context(), chi.URLParam(r, "id"))
+	if err != nil && !errors.Is(err, db.ErrNotFound) {
+		a.serverError(w, err)
+		return
+	}
+	v := viewer(r)
+	// A module the viewer may not see looks exactly like a missing one (rule 49).
+	if errors.Is(err, db.ErrNotFound) || !domain.CanView(v, m.OwnerID, m.OwnerStatus, m.Visibility) {
+		writeError(w, http.StatusNotFound, "not_found", "Module not found.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"module": moduleJSON(m, domain.ShowNotes(v, m.OwnerID))})
+}
+
+// --- Helpers -------------------------------------------------------------------
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeError(w, http.StatusRequestEntityTooLarge, "too_large", "The request is over the 1 MiB limit.")
+		} else {
+			writeError(w, http.StatusBadRequest, "invalid_input", "The request isn't valid JSON.")
+		}
+		return false
+	}
+	return true
+}
+
+func writeFieldErrors(w http.ResponseWriter, status int, kind string, fields domain.FieldErrors) {
+	writeJSON(w, status, map[string]any{"error": map[string]any{
+		"kind": kind, "message": "Please check the highlighted fields.", "fields": fields,
+	}})
+}
+
+func (a *api) serverError(w http.ResponseWriter, err error) {
+	a.log.Error("server error", "error", err)
+	writeError(w, http.StatusInternalServerError, "server_error", "Something went wrong. Please try again.")
+}

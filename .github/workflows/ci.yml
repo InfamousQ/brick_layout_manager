@@ -1,0 +1,56 @@
+# Checks every pull request and every push to main (which apply.build deploys).
+# The same checks as `make check`, plus a build of the deployed image.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Format, vet and tests
+    runs-on: ubuntu-latest
+    # The same Go image as the Dockerfile and the Makefile.
+    container: golang:1.27.4
+    services:
+      # apply.build offers managed PostgreSQL 16 and 17; we use 17.
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app
+        options: >-
+          --health-cmd "pg_isready -U app -d app"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # Integration tests create and drop their own databases through this one.
+      TEST_DATABASE_URL: postgres://app:app@db:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v5
+      - name: Formatting
+        run: |
+          out="$(gofmt -l cmd internal)"
+          if [ -n "$out" ]; then echo "Not formatted (run 'make fmt-fix'):"; echo "$out"; exit 1; fi
+      - name: Vet
+        run: go vet ./...
+      - name: Unit and integration tests
+        run: go test -count=1 ./...
+
+  image:
+    name: Build the image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: docker build
+        run: docker build --tag brick-layout-manager:ci .

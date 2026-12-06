@@ -1,0 +1,72 @@
+/* Design tokens (ui/01), taken from the Claude Design canvases
+   "LEGO Layout Manager – Front page" and "LEGO Module Editor – mobile design".
+   Interface colours only: LEGO colours are data in js/model/colours.js. */
+
+:root {
+  /* Surfaces */
+  --c-page: #f6f5f2;
+  --c-surface: #ffffff;
+  --c-surface-muted: #f1f2f4;   /* hover, stepper buttons */
+  --c-segment: #e6e7ea;          /* segmented control track */
+  --c-thumb: #ecedef;            /* behind module thumbnails */
+
+  /* Text */
+  --c-text: #1a1c1e;
+  --c-text-2: #3d4146;
+  --c-muted: #5c6066;
+
+  /* Lines */
+  --c-line: #e3e4e6;
+  --c-line-strong: #c9cbcf;
+  --c-card-hover: #b8c7e6;
+
+  /* Accent and states */
+  --c-accent: #1d5fd1;
+  --c-accent-hover: #164aa6;
+  --c-accent-soft: #e8eef9;
+  --c-select: #e8740c;           /* selected rectangle, active handle, first corner */
+  --c-select-soft: #fdebdc;
+  --c-row-selected: #eef3fd;
+  --c-row-selected-line: #9db8ec;
+  --c-danger: #b3261e;
+  --c-danger-soft: #fff5f4;
+  --c-danger-line: #f1c4c0;
+  --c-warn-bg: #fff4e5;
+  --c-warn-fg: #7a4100;
+  --c-ok-bg: #e3f1e7;
+  --c-ok-fg: #1e6b34;
+  --c-banner-bg: #ffe8b3;
+  --c-banner-fg: #5c3b00;
+  --c-scrim: rgba(20, 22, 24, 0.5);
+
+  /* LEGO Black: the uncovered area of a module (rule 12) */
+  --c-module-empty: #1b2a34;
+
+  /* Type: system fonts (Inter and Space Grotesk in the designs are not loaded,
+     to keep everything on our own origin) */
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-display: var(--font-ui);
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 15px;
+  --fs-lg: 16px;
+  --fs-h3: 20px;
+  --fs-h2: 24px;
+  --fs-h1: 32px;
+  --fs-hero: 36px;
+
+  /* Shape and spacing */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 12px;
+  --r-card: 14px;
+  --r-xl: 16px;
+  --r-sheet: 18px;
+  --tap: 44px;                   /* smallest touch target (ui/01) */
+  --page-max: 1200px;
+  --gap: 16px;
+
+  --shadow-menu: 0 10px 28px rgba(20, 22, 24, 0.16);
+  --shadow-sheet: 0 -4px 16px rgba(20, 20, 20, 0.08);
+  --shadow-raised: 0 1px 3px rgba(0, 0, 0, 0.15);
+}

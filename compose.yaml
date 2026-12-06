@@ -1,0 +1,94 @@
+# Local environment for the Go proof of concept, shaped like apply.build:
+#
+#   browser ─► edge (HTTPS, 1 MiB, 60 s) ─► app :8080 ─► db (PostgreSQL 17)
+#                                              └──────► mail (Mailpit)
+#
+# Run from the repo root:   docker compose up --build --watch
+# App:  https://localhost:9443   (direct, without the edge: http://localhost:9080)
+# Mail: http://localhost:9025
+#
+# Host ports can be changed with EDGE_PORT, APP_PORT and MAIL_PORT, e.g.
+#   EDGE_PORT=10443 docker compose up --build
+#
+# Needs Compose v2 (docker compose); --watch rebuilds the app on Go changes.
+
+name: blm-go
+
+services:
+  # Stand-in for apply.build's edge: HTTPS termination, 1 MiB body limit,
+  # 60 s timeout, forwarding headers. A development tool only – not deployed.
+  edge:
+    image: caddy:2
+    ports:
+      - "${EDGE_PORT:-9443}:443"
+    volumes:
+      - ./dev/edge/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      app:
+        condition: service_healthy
+
+  # The same image apply.build builds, from the Dockerfile in this folder.
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      # Same names as in apply.build's app settings (see .env.example).
+      DATABASE_URL: postgres://app:app@db:5432/app?sslmode=disable
+      TEST_MODE: "on"
+      PORT: "8080"
+      GOMEMLIMIT: 200MiB
+      SESSION_ABSOLUTE_DAYS: "60"
+    ports:
+      - "${APP_PORT:-9080}:8080"
+    # apply.build's Tiny size: 0.25 vCPU, 256 MiB.
+    cpus: 0.25
+    mem_limit: 256m
+    # apply.build's disk is temporary; a read-only container shows any
+    # attempt to rely on it.
+    read_only: true
+    volumes:
+      # Live editing: frontend changes show up on reload, no rebuild needed.
+      - ./frontend/public:/app/frontend/public:ro
+    develop:
+      watch:
+        # Go code, migrations or dependencies changed: rebuild the image and
+        # restart the app (a few seconds).
+        - path: ./cmd
+          action: rebuild
+        - path: ./internal
+          action: rebuild
+        - path: ./go.mod
+          action: rebuild
+        - path: ./go.sum
+          action: rebuild
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # apply.build offers managed PostgreSQL 16 and 17.
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d app"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Catches every email the app sends; read them at http://localhost:9025.
+  # Not used by the proof of concept yet (SMTP at mail:1025).
+  mail:
+    image: axllent/mailpit
+    ports:
+      - "${MAIL_PORT:-9025}:8025"
+
+volumes:
+  pgdata:
+  caddy-data:

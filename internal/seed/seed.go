@@ -1,0 +1,195 @@
+// Package seed fills an empty database with demo members and modules. It
+// runs only in test mode (tech/04); the demo password is public on purpose.
+package seed
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/InfamousQ/brick_layout_manager/internal/auth"
+	"github.com/InfamousQ/brick_layout_manager/internal/db"
+)
+
+// DemoPassword is the password of every demo account (test servers only).
+const DemoPassword = "brick-demo-password"
+
+type demoUser struct {
+	key, email, name, bio, website, status string
+}
+
+var users = []demoUser{
+	// The first account becomes admin (rule 28).
+	{"anna", "anna@example.com", "Anna Admin", "Runs the club's town layout.\nLikes trains more than anything.", "https://example.com/anna", "active"},
+	{"ben", "ben@example.com", "Ben Builder", "Builds roads and shops.", "", "active"},
+	{"cleo", "cleo@example.com", "Cleo Crafter", "Landscapes, rivers and parks.", "https://example.org", "active"},
+	// Blocked: their public module must not appear anywhere (rule 51).
+	{"bob", "bob@example.com", "Blocked Bob", "", "", "blocked"},
+}
+
+type r = db.Rect
+
+type demoModule struct {
+	owner, name, visibility, description, projectURL string
+	width, height                                    int
+	hoursAgo                                         int
+	rects                                            []r
+}
+
+func dashes(y, from, to, step, length int, colour string) []r {
+	var out []r
+	for x := from; x+length-1 <= to; x += step {
+		out = append(out, r{X: x, Y: y, Width: length, Height: 1, Colour: colour})
+	}
+	return out
+}
+
+func rows(x, width, from, to, step int, colour string) []r {
+	var out []r
+	for y := from; y <= to; y += step {
+		out = append(out, r{X: x, Y: y, Width: width, Height: 1, Colour: colour})
+	}
+	return out
+}
+
+func concat(parts ...[]r) []r {
+	var out []r
+	for _, p := range parts {
+		out = append(out, p...)
+	}
+	return out
+}
+
+// Rectangles are in drawing order: the first is at the bottom (tech/03).
+var modules = []demoModule{
+	{
+		owner: "ben", name: "Corner shop", visibility: "public", width: 32, height: 32, hoursAgo: 1,
+		description: "A corner shop with a bakery.\nBuilt for the 2027 club show.",
+		projectURL:  "https://example.com/corner-shop",
+		rects: concat([]r{
+			{X: 1, Y: 1, Width: 32, Height: 32, Colour: "medium-stone-grey", Note: "Sidewalk"},
+			{X: 1, Y: 25, Width: 32, Height: 8, Colour: "dark-stone-grey", Note: "Road"},
+		}, dashes(28, 2, 32, 6, 4, "white"), []r{
+			{X: 4, Y: 4, Width: 20, Height: 16, Colour: "bright-red", Note: "Shop"},
+			{X: 4, Y: 19, Width: 20, Height: 1, Colour: "white", Note: "Awning"},
+			{X: 12, Y: 16, Width: 4, Height: 3, Colour: "reddish-brown", Note: "Door"},
+			{X: 6, Y: 8, Width: 4, Height: 4, Colour: "medium-azur"},
+			{X: 18, Y: 8, Width: 4, Height: 4, Colour: "medium-azur"},
+			{X: 27, Y: 6, Width: 2, Height: 2, Colour: "dark-green", Note: "Bins"},
+		}),
+	},
+	{
+		owner: "cleo", name: "Town park", visibility: "public", width: 32, height: 32, hoursAgo: 3,
+		description: "A small park with a pond, paths and a few trees.",
+		rects: []r{
+			{X: 1, Y: 1, Width: 32, Height: 32, Colour: "bright-green", Note: "Grass"},
+			{X: 15, Y: 1, Width: 3, Height: 32, Colour: "brick-yellow", Note: "Path"},
+			{X: 1, Y: 15, Width: 32, Height: 3, Colour: "brick-yellow", Note: "Path"},
+			{X: 3, Y: 3, Width: 9, Height: 8, Colour: "dark-azur", Note: "Pond"},
+			{X: 22, Y: 3, Width: 5, Height: 5, Colour: "dark-green"},
+			{X: 25, Y: 9, Width: 4, Height: 4, Colour: "dark-green"},
+			{X: 4, Y: 22, Width: 6, Height: 6, Colour: "dark-green"},
+			{X: 22, Y: 22, Width: 7, Height: 7, Colour: "earth-green"},
+			{X: 20, Y: 19, Width: 3, Height: 1, Colour: "reddish-brown", Note: "Bench"},
+			{X: 12, Y: 24, Width: 2, Height: 2, Colour: "bright-purple"},
+			{X: 10, Y: 28, Width: 2, Height: 2, Colour: "bright-yellow"},
+		},
+	},
+	{
+		owner: "ben", name: "Straight road", visibility: "public", width: 32, height: 16, hoursAgo: 6,
+		description: "A plain straight road. I bring four of these.",
+		rects: concat([]r{
+			{X: 1, Y: 1, Width: 32, Height: 16, Colour: "medium-stone-grey", Note: "Sidewalks"},
+			{X: 1, Y: 4, Width: 32, Height: 9, Colour: "dark-stone-grey", Note: "Road"},
+		}, dashes(8, 2, 32, 6, 4, "white")),
+	},
+	{
+		owner: "cleo", name: "River bend", visibility: "public", width: 48, height: 32, hoursAgo: 12,
+		description: "A river with a wooden bridge.",
+		rects: []r{
+			{X: 1, Y: 1, Width: 48, Height: 32, Colour: "bright-yellowish-green"},
+			{X: 1, Y: 6, Width: 14, Height: 6, Colour: "bright-blue", Note: "River"},
+			{X: 12, Y: 9, Width: 8, Height: 10, Colour: "bright-blue"},
+			{X: 17, Y: 15, Width: 14, Height: 6, Colour: "bright-blue"},
+			{X: 28, Y: 18, Width: 8, Height: 10, Colour: "bright-blue"},
+			{X: 33, Y: 24, Width: 16, Height: 6, Colour: "bright-blue"},
+			{X: 22, Y: 13, Width: 3, Height: 10, Colour: "reddish-brown", Note: "Bridge"},
+			{X: 6, Y: 20, Width: 3, Height: 3, Colour: "sand-green"},
+			{X: 40, Y: 5, Width: 4, Height: 4, Colour: "earth-green"},
+		},
+	},
+	{
+		owner: "anna", name: "Train station", visibility: "public", width: 64, height: 32, hoursAgo: 24,
+		description: "Two tracks, a platform and the station building.",
+		projectURL:  "https://example.com/anna/station",
+		rects: []r{
+			{X: 1, Y: 1, Width: 64, Height: 32, Colour: "sand-green"},
+			{X: 1, Y: 4, Width: 64, Height: 8, Colour: "brick-yellow", Note: "Platform"},
+			{X: 10, Y: 1, Width: 24, Height: 6, Colour: "sand-yellow", Note: "Station building"},
+			{X: 10, Y: 1, Width: 24, Height: 2, Colour: "dark-brown", Note: "Roof"},
+			{X: 1, Y: 14, Width: 64, Height: 5, Colour: "dark-stone-grey", Note: "Track 1"},
+			{X: 1, Y: 15, Width: 64, Height: 1, Colour: "medium-stone-grey"},
+			{X: 1, Y: 17, Width: 64, Height: 1, Colour: "medium-stone-grey"},
+			{X: 1, Y: 22, Width: 64, Height: 5, Colour: "dark-stone-grey", Note: "Track 2"},
+			{X: 1, Y: 23, Width: 64, Height: 1, Colour: "medium-stone-grey"},
+			{X: 1, Y: 25, Width: 64, Height: 1, Colour: "medium-stone-grey"},
+			{X: 40, Y: 6, Width: 4, Height: 1, Colour: "reddish-brown", Note: "Bench"},
+		},
+	},
+	{
+		owner: "anna", name: "Farm field", visibility: "public", width: 32, height: 32, hoursAgo: 48,
+		description: "Rows of crops and a red barn.",
+		rects: concat([]r{
+			{X: 1, Y: 1, Width: 32, Height: 32, Colour: "reddish-brown", Note: "Soil"},
+		}, rows(2, 30, 2, 31, 3, "bright-yellowish-green"), []r{
+			{X: 22, Y: 22, Width: 9, Height: 9, Colour: "new-dark-red", Note: "Barn"},
+			{X: 22, Y: 22, Width: 9, Height: 1, Colour: "white"},
+		}),
+	},
+	// Hidden: only Ben (and admins) can open it; never in the gallery (rule 43).
+	{
+		owner: "ben", name: "Secret project", visibility: "hidden", width: 16, height: 16, hoursAgo: 2,
+		rects: []r{{X: 1, Y: 1, Width: 16, Height: 16, Colour: "bright-blue", Note: "Don't tell anyone"}},
+	},
+	// Public, but its owner is blocked: shown to no one but admins (rule 51).
+	{
+		owner: "bob", name: "Spam module", visibility: "public", width: 8, height: 8, hoursAgo: 0,
+		rects: []r{{X: 1, Y: 1, Width: 8, Height: 8, Colour: "bright-purple"}},
+	},
+}
+
+// Run fills the database with demo data if it has no users yet.
+func Run(ctx context.Context, store *db.Store, log *slog.Logger) error {
+	n, err := store.CountUsers(ctx)
+	if err != nil || n > 0 {
+		return err
+	}
+	hash := auth.HashPassword(DemoPassword)
+	ids := map[string]string{}
+	for _, d := range users {
+		u, err := store.CreateUser(ctx, db.NewUser{
+			ID: auth.NewID("u"), Email: d.email, DisplayName: d.name,
+			PasswordHash: hash, Status: d.status, EmailConfirmed: true,
+		})
+		if err != nil {
+			return err
+		}
+		if _, err := store.UpdateProfile(ctx, u.ID, d.name, d.bio, d.website); err != nil {
+			return err
+		}
+		ids[d.key] = u.ID
+	}
+	now := time.Now()
+	for _, d := range modules {
+		err := store.InsertModule(ctx, db.Module{
+			ID: auth.NewID("m"), OwnerID: ids[d.owner], Name: d.name, Width: d.width, Height: d.height,
+			Visibility: d.visibility, Description: d.description, ProjectURL: d.projectURL,
+			Rectangles: d.rects, UpdatedAt: now.Add(-time.Duration(d.hoursAgo) * time.Hour),
+		})
+		if err != nil {
+			return err
+		}
+	}
+	log.Info("demo data added", "users", len(users), "modules", len(modules), "password", DemoPassword)
+	return nil
+}

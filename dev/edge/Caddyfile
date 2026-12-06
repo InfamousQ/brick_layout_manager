@@ -1,0 +1,17 @@
+# Local stand-in for apply.build's edge (development only).
+# apply.build: TLS ends at the edge, plain HTTP goes to the app's port,
+# bodies up to 1 MiB, requests up to 60 s.
+localhost {
+	tls internal
+
+	request_body {
+		max_size 1MiB
+	}
+
+	# reverse_proxy adds X-Forwarded-For / -Proto / -Host by default.
+	reverse_proxy app:8080 {
+		transport http {
+			response_header_timeout 60s
+		}
+	}
+}
