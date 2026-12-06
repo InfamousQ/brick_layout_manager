@@ -21,6 +21,8 @@ type api struct {
 	store    *db.Store
 	log      *slog.Logger
 	sessions *scs.SessionManager
+	limiter  *limiter
+	hashing  hashSlots
 }
 
 // routes adds the endpoints that need a session. scs loads the session, then
@@ -31,6 +33,7 @@ func (a *api) routes(r chi.Router) {
 	r.Post("/auth/sign-in", a.signIn)
 	r.Post("/auth/sign-out", a.signOut)
 	r.Get("/me", a.getMe)
+	r.Get("/settings", a.publicSettings)
 	r.Get("/gallery", a.gallery)
 	r.Get("/profiles/{id}", a.profile)
 	r.Get("/modules/{id}", a.module)
@@ -47,6 +50,15 @@ func (a *api) routes(r chi.Router) {
 		r.Put("/modules/{id}/visibility", a.setVisibility)
 		r.Post("/modules/{id}/duplicate", a.duplicateModule)
 		r.Get("/modules/{id}/history", a.moduleHistory)
+	})
+
+	// Admins only (tech/03, /api/admin).
+	r.Route("/admin", func(r chi.Router) {
+		r.Use(requireAdmin)
+		r.Get("/users", a.adminUsers)
+		r.Patch("/users/{id}", a.adminChangeUser)
+		r.Get("/settings", a.adminSettings)
+		r.Patch("/settings", a.adminChangeSettings)
 	})
 }
 
@@ -66,8 +78,17 @@ type credentials struct {
 }
 
 func (a *api) signUp(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	var in credentials
 	if !decodeJSON(w, r, &in) {
+		return
+	}
+	// An admin can close sign-up (admin panel); the first account can always be made.
+	if allowed, err := a.store.SignUpAllowed(ctx); err != nil {
+		a.serverError(w, err)
+		return
+	} else if !allowed {
+		writeError(w, http.StatusForbidden, "sign_up_closed", "Sign-up is closed at the moment.")
 		return
 	}
 	email := domain.NormalizeEmail(in.Email)
@@ -76,21 +97,40 @@ func (a *api) signUp(w http.ResponseWriter, r *http.Request) {
 		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", errs)
 		return
 	}
-	user, err := a.store.CreateUser(r.Context(), db.NewUser{
-		ID: auth.NewID("u"), Email: email, DisplayName: name, PasswordHash: auth.HashPassword(in.Password),
+	// Counted only with valid input, so typing mistakes don't use up the limit;
+	// checked before hashing, so a flood costs no CPU or memory.
+	attempt, err := a.limiter.signUpAttempt(ctx, r, email)
+	if a.limitFailed(w, err) {
+		return
+	}
+	var hash string
+	if err := a.hashing.run(ctx, func() { hash = auth.HashPassword(in.Password) }); err != nil {
+		attempt.refund(ctx) // turned away unprocessed: the person may try again
+		writeBusy(w)
+		return
+	}
+	user, err := a.store.CreateUser(ctx, db.NewUser{
+		ID: auth.NewID("u"), Email: email, DisplayName: name, PasswordHash: hash,
 	})
 	switch {
 	case errors.Is(err, db.ErrEmailTaken):
 		writeFieldErrors(w, http.StatusConflict, "already_in_use", domain.FieldErrors{"email": "An account with this email already exists."})
 		return
 	case errors.Is(err, db.ErrDisplayNameTaken):
+		// Display names are public, so trying another reveals nothing: given
+		// back, so a person looking for a free name isn't locked out. (A taken
+		// email stays counted: that limit stops testing which emails have accounts.)
+		attempt.refund(ctx)
 		writeFieldErrors(w, http.StatusConflict, "already_in_use", domain.FieldErrors{"displayName": "This display name is taken."})
 		return
 	case err != nil:
+		attempt.refund(ctx) // our failure, not the person's: they may try again
 		a.serverError(w, err)
 		return
 	}
-	if err := a.startSession(r.Context(), user.ID); err != nil {
+	if err := a.startSession(ctx, user.ID); err != nil {
+		// The account exists; signing in will work. The attempt still counted,
+		// since retrying the sign-up now only gets "already in use".
 		a.serverError(w, err)
 		return
 	}
@@ -98,44 +138,83 @@ func (a *api) signUp(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) signIn(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	var in credentials
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	user, err := a.store.UserByEmail(r.Context(), domain.NormalizeEmail(in.Email))
+	email := domain.NormalizeEmail(in.Email)
+	// Counted before the password is checked (given back below when it's
+	// right), so parallel guesses can't all pass while the count is low.
+	attempt, err := a.limiter.signInAttempt(ctx, r, email)
+	if a.limitFailed(w, err) {
+		return
+	}
+	user, err := a.store.UserByEmail(ctx, email)
 	if err != nil && !errors.Is(err, db.ErrNotFound) {
+		attempt.refund(ctx)
 		a.serverError(w, err)
 		return
 	}
-	if errors.Is(err, db.ErrNotFound) || user.PasswordHash == "" {
-		auth.VerifyPassword(in.Password, auth.DummyHash()) // same time as a wrong password
-		writeError(w, http.StatusUnauthorized, "wrong_credentials", "Wrong email or password.")
+	known := err == nil && user.PasswordHash != ""
+	var ok bool
+	var newHash string
+	var verifyErr error
+	if err := a.hashing.run(ctx, func() {
+		if !known {
+			auth.VerifyPassword(in.Password, auth.DummyHash()) // same time as a wrong password
+			return
+		}
+		var rehash bool
+		ok, rehash, verifyErr = auth.VerifyPassword(in.Password, user.PasswordHash)
+		if ok && rehash {
+			newHash = auth.HashPassword(in.Password)
+		}
+	}); err != nil {
+		attempt.refund(ctx) // turned away unprocessed: the person may try again
+		writeBusy(w)
 		return
 	}
-	ok, rehash, err := auth.VerifyPassword(in.Password, user.PasswordHash)
-	if err != nil {
-		a.serverError(w, err)
+	if verifyErr != nil {
+		attempt.refund(ctx)
+		a.serverError(w, verifyErr)
 		return
 	}
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "wrong_credentials", "Wrong email or password.")
+		writeError(w, http.StatusUnauthorized, "wrong_credentials", "Wrong email or password.") // stays counted
 		return
 	}
+	attempt.refund(ctx) // only failures count
 	// Checked only after the password, so blocking doesn't reveal accounts.
 	if user.Status != "active" {
 		writeError(w, http.StatusForbidden, "account_blocked", "This account has been blocked by an admin.")
 		return
 	}
-	if rehash {
-		if err := a.store.SetPasswordHash(r.Context(), user.ID, auth.HashPassword(in.Password)); err != nil {
+	if newHash != "" {
+		if err := a.store.SetPasswordHash(ctx, user.ID, newHash); err != nil {
 			a.log.Error("rehashing password", "error", err)
 		}
 	}
-	if err := a.startSession(r.Context(), user.ID); err != nil {
+	if err := a.startSession(ctx, user.ID); err != nil {
 		a.serverError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": meJSON(user)})
+}
+
+// limitFailed answers a rate-limit error (429) or a database error, and
+// reports whether it did.
+func (a *api) limitFailed(w http.ResponseWriter, err error) bool {
+	if err == nil {
+		return false
+	}
+	var tm tooMany
+	if errors.As(err, &tm) {
+		writeTooMany(w, tm)
+	} else {
+		a.serverError(w, err)
+	}
+	return true
 }
 
 // signOut ends this browser's session; scs then clears the cookie.

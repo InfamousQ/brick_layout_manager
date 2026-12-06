@@ -4,7 +4,9 @@ import { api } from './core/api.js';
 import { h } from './core/dom.js';
 import { addRoute, canLeave, navigate, setNotFound, startRouter } from './core/router.js';
 import { loadSession, session, signOut } from './core/session.js';
+import { loadSettings, siteSettings, subscribeSettings } from './core/settings.js';
 import * as account from './screens/account.js';
+import * as admin from './screens/admin.js';
 import * as editor from './screens/editor/editor.js';
 import * as gallery from './screens/gallery.js';
 import * as home from './screens/home.js';
@@ -24,6 +26,8 @@ addRoute('/modules/:id/edit', editor);
 addRoute('/sign-in', signIn);
 addRoute('/sign-up', signUp);
 addRoute('/account', account);
+addRoute('/admin', admin);
+addRoute('/admin/:tab', admin);
 addRoute('/u/:id', profile);
 addRoute('/m/:id', moduleView);
 setNotFound(notFound);
@@ -31,7 +35,7 @@ setNotFound(notFound);
 const nav = document.getElementById('nav');
 let panelOpen = false;
 
-const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0].toUpperCase()).join('');
 
 async function doSignOut() {
   if (!canLeave()) return; // unsaved editor changes (US-1.5)
@@ -46,6 +50,7 @@ function renderNav() {
   const path = location.pathname;
   const current = (href) => (href === '/modules' ? path === '/modules' : path === href) ? 'page' : null;
   const links = [['/gallery', 'Modules'], ...(user ? [['/modules', 'My modules']] : [])];
+  const isAdmin = user?.roles.includes('admin');
 
   const menuToggle = h('button', {
     type: 'button', class: 'icon-btn nav-menu-button', 'aria-expanded': panelOpen ? 'true' : 'false',
@@ -62,10 +67,11 @@ function renderNav() {
       ? [
           h('a', { href: `/u/${encodeURIComponent(user.id)}`, 'aria-current': current(`/u/${user.id}`) }, 'My profile'),
           h('a', { href: '/account', 'aria-current': current('/account') }, 'Account'),
+          isAdmin ? h('a', { href: '/admin/members', 'aria-current': path.startsWith('/admin') ? 'page' : null }, 'Admin') : null,
           h('hr', { 'aria-hidden': 'true' }),
           h('button', { type: 'button', onclick: doSignOut }, 'Sign out'),
         ]
-      : [h('a', { href: '/sign-up' }, 'Sign up')],
+      : [siteSettings.signUpOpen ? h('a', { href: '/sign-up' }, 'Sign up') : null],
   );
   panel.addEventListener('click', (e) => {
     if (e.target.closest('a, button')) {
@@ -82,13 +88,14 @@ function renderNav() {
         items: [
           { label: 'My profile', href: `/u/${encodeURIComponent(user.id)}` },
           { label: 'Account', href: '/account' },
+          ...(isAdmin ? [{ label: 'Admin', href: '/admin/members' }] : []),
           'separator',
           { label: 'Sign out', onSelect: doSignOut },
         ],
       }).el
     : h('div', { class: 'nav-auth' },
         h('a', { href: `/sign-in${path === '/' || path.startsWith('/sign') ? '' : `?next=${encodeURIComponent(path)}`}`, class: 'btn btn-secondary' }, 'Sign in'),
-        h('a', { href: '/sign-up', class: 'btn wide-only' }, 'Sign up'),
+        siteSettings.signUpOpen ? h('a', { href: '/sign-up', class: 'btn wide-only' }, 'Sign up') : null,
       );
 
   nav.replaceChildren(
@@ -102,6 +109,7 @@ function renderNav() {
 }
 
 session.subscribe(renderNav);
+subscribeSettings(renderNav); // e.g. sign-up closed while the page is open
 document.addEventListener('routechange', () => {
   panelOpen = false;
   renderNav();
@@ -113,10 +121,9 @@ api('GET', '/api/health')
   })
   .catch(() => {});
 
-try {
-  await loadSession();
-} catch {
-  session.set(null); // the app still works for visitors
-}
+// Both at once. If settings fail, the defaults stay (sign-up offered; the
+// server decides); if the session fails, the app still works for visitors.
+const [, sessionResult] = await Promise.allSettled([loadSettings(), loadSession()]);
+if (sessionResult.status === 'rejected') session.set(null);
 renderNav();
 startRouter(document.getElementById('app'));

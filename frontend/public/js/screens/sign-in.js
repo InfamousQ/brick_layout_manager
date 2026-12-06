@@ -4,6 +4,7 @@ import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { navigate, safeNext } from '../core/router.js';
 import { session } from '../core/session.js';
+import { siteSettings } from '../core/settings.js';
 import { field, showErrors } from '../ui/form.js';
 
 export function mount(root, params, query) {
@@ -46,7 +47,7 @@ export function mount(root, params, query) {
         fields.email.el, fields.password.el, formError,
         h('div', { class: 'actions' }, submit),
       ),
-      h('p', {}, 'New here? ', h('a', { href: signUpHref }, 'Create an account')),
+      siteSettings.signUpOpen ? h('p', {}, 'New here? ', h('a', { href: signUpHref }, 'Create an account')) : null,
       h('p', { class: 'muted' }, 'Forgot password? Not in this proof of concept yet.'),
     ),
   );

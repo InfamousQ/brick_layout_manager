@@ -1,0 +1,47 @@
+/* Admin panel: tabs, the member list and the settings sections (ui/02). */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--c-line);
+}
+.tabs a {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 14px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--c-text-2);
+  font-weight: 600;
+  text-decoration: none;
+}
+.tabs a:hover { color: var(--c-accent); }
+.tabs a[aria-current="page"] { color: var(--c-accent); border-bottom-color: var(--c-accent); }
+
+.member-rows { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+.member-row .avatar { width: 44px; height: 44px; flex-shrink: 0; font-size: var(--fs-md); }
+.member-row .row-title { font-size: var(--fs-md); }
+.member-email { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-row.locked .avatar { background: var(--c-segment); color: var(--c-muted); }
+
+.badge-role { background: var(--c-accent-soft); color: var(--c-accent); }
+.badge-blocked { background: var(--c-danger-soft); color: var(--c-danger); border: 1px solid var(--c-danger-line); }
+
+.settings-section { display: grid; gap: 12px; max-width: 44rem; margin-bottom: 16px; }
+.settings-section h2 { font-size: var(--fs-h3); }
+
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px 16px;
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.facts dt { color: var(--c-muted); margin-top: 8px; }
+.facts dd { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+@media (min-width: 600px) {
+  .facts { grid-template-columns: max-content minmax(0, 1fr); }
+  .facts dt { margin-top: 0; }
+}

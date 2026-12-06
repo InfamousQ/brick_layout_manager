@@ -74,7 +74,8 @@ func newEnv(t *testing.T, withDemoData bool, options ...func(*Config)) *env {
 			t.Fatal(err)
 		}
 	}
-	hcfg := Config{FrontendDir: t.TempDir(), DB: store, Store: store, Log: log}
+	// No rate limits unless a test sets them: every test signs up from 127.0.0.1.
+	hcfg := Config{FrontendDir: t.TempDir(), DB: store, Store: store, Log: log, RateLimits: &RateLimits{}}
 	for _, o := range options {
 		o(&hcfg)
 	}
@@ -97,6 +98,12 @@ type result struct {
 
 func (e *env) call(t *testing.T, c *http.Client, method, path string, body any) result {
 	t.Helper()
+	return e.callWith(t, c, nil, method, path, body)
+}
+
+// callWith sends extra headers, such as X-Forwarded-For for a client address.
+func (e *env) callWith(t *testing.T, c *http.Client, headers map[string]string, method, path string, body any) result {
+	t.Helper()
 	var rd io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -105,6 +112,9 @@ func (e *env) call(t *testing.T, c *http.Client, method, path string, body any) 
 	req, _ := http.NewRequest(method, e.srv.URL+path, rd)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
 	}
 	resp, err := c.Do(req)
 	if err != nil {
