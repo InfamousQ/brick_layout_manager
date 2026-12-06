@@ -41,6 +41,16 @@ type Config struct {
 	// SessionAbsolute ends a session this long after sign-in (SESSION_ABSOLUTE_DAYS).
 	// Zero means the default, 2 months.
 	SessionAbsolute time.Duration
+
+	// ClientIPHeader names the header the edge puts the client's address in
+	// (CLIENT_IP_HEADER, e.g. X-Forwarded-For). Empty: the connection's address.
+	ClientIPHeader string
+
+	// RateLimits for sign-up and sign-in; nil means DefaultRateLimits.
+	RateLimits *RateLimits
+
+	// RateLimitClock replaces time.Now for the rate limits (tests only).
+	RateLimitClock func() time.Time
 }
 
 // NewHandler returns the whole application as one http.Handler.
@@ -80,7 +90,17 @@ func NewHandler(cfg Config) http.Handler {
 		// The health check skips the session lookup, so it answers even with a stale cookie.
 		r.Get("/health", healthHandler(cfg))
 		if cfg.Store != nil {
-			a := &api{store: cfg.Store, log: cfg.Log, sessions: newSessionManager(cfg.Store, cfg.SessionAbsolute, cfg.Log)}
+			limits := DefaultRateLimits
+			if cfg.RateLimits != nil {
+				limits = *cfg.RateLimits
+			}
+			a := &api{
+				store:    cfg.Store,
+				log:      cfg.Log,
+				sessions: newSessionManager(cfg.Store, cfg.SessionAbsolute, cfg.Log),
+				limiter:  &limiter{store: cfg.Store, log: cfg.Log, limits: limits, ipFrom: cfg.ClientIPHeader, now: cfg.RateLimitClock},
+				hashing:  make(hashSlots, HashSlots),
+			}
 			r.Group(a.routes)
 		}
 	})

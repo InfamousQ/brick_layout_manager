@@ -72,3 +72,16 @@ func TestCanView(t *testing.T) {
 		t.Error("notes must go to the owner only")
 	}
 }
+
+func TestNormalizeRoles(t *testing.T) {
+	got, msg := NormalizeRoles([]string{"admin", "member", "admin"})
+	if msg != "" || len(got) != 2 || got[0] != "member" || got[1] != "admin" {
+		t.Errorf("got %v %q", got, msg)
+	}
+	if _, msg := NormalizeRoles([]string{"admin"}); msg == "" {
+		t.Error("removing Member accepted")
+	}
+	if _, msg := NormalizeRoles([]string{"member", "owner"}); msg == "" {
+		t.Error("unknown role accepted")
+	}
+}

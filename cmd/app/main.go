@@ -15,6 +15,10 @@
 //	SESSION_ABSOLUTE_DAYS
 //	              a session ends this many days after sign-in, however much it
 //	              is used (whole days, 1–3650; default 60 = 2 months)
+//	CLIENT_IP_HEADER
+//	              the header the edge puts the client's address in, e.g.
+//	              X-Forwarded-For (last entry used); empty = the connection's
+//	              address. Rate limits count per client address.
 package main
 
 import (
@@ -25,6 +29,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -73,6 +78,13 @@ func serve(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	clientIPHeader := strings.TrimSpace(os.Getenv("CLIENT_IP_HEADER"))
+	if strings.ContainsAny(clientIPHeader, " :,") {
+		return fmt.Errorf("CLIENT_IP_HEADER must be a header name such as X-Forwarded-For, got %q", clientIPHeader)
+	}
+	if clientIPHeader == "" {
+		log.Warn("CLIENT_IP_HEADER is not set: rate limits count by the connection's address, which behind an edge is the edge's for every visitor")
+	}
 	frontendDir := os.Getenv("FRONTEND_DIR")
 	if frontendDir == "" {
 		frontendDir = "/app/frontend/public"
@@ -101,6 +113,9 @@ func serve(log *slog.Logger) error {
 	} else {
 		log.Info("deleted expired sessions", "count", n)
 	}
+	if _, err := store.DeleteOldRateLimits(ctx, time.Now().Add(-25*time.Hour)); err != nil {
+		log.Error("deleting old rate-limit counters", "error", err)
+	}
 	testMode := os.Getenv("TEST_MODE") == "on"
 	if testMode {
 		if err := seed.Run(ctx, store, log); err != nil {
@@ -116,6 +131,7 @@ func serve(log *slog.Logger) error {
 		Log:         log,
 
 		SessionAbsolute: sessionAbsolute,
+		ClientIPHeader:  clientIPHeader,
 	})
 
 	srv := &http.Server{
@@ -129,7 +145,8 @@ func serve(log *slog.Logger) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Info("listening", "addr", srv.Addr, "frontend", frontendDir, "session_absolute_days", int(sessionAbsolute.Hours()/24))
+		log.Info("listening", "addr", srv.Addr, "frontend", frontendDir, "session_absolute_days", int(sessionAbsolute.Hours()/24),
+			"client_ip_header", clientIPHeader)
 		errCh <- srv.ListenAndServe()
 	}()
 

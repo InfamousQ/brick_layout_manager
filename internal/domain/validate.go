@@ -5,6 +5,7 @@ package domain
 import (
 	"net/mail"
 	"net/url"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -121,4 +122,31 @@ func CanView(v Viewer, ownerID, ownerStatus, visibility string) bool {
 // ShowNotes: rectangle notes go only to the owner, for the editor (rule 4).
 func ShowNotes(v Viewer, ownerID string) bool {
 	return v.UserID != "" && v.UserID == ownerID
+}
+
+// --- Roles (rules 27, 41) --------------------------------------------------------
+
+// Roles a member can hold. Member is everyone's and can't be removed.
+var knownRoles = []string{"member", "coordinator", "admin"}
+
+// NormalizeRoles validates a full set of roles from an admin and returns it
+// in a fixed order without repeats. Member is required (rule 41).
+func NormalizeRoles(roles []string) ([]string, string) {
+	has := map[string]bool{}
+	for _, r := range roles {
+		if !slices.Contains(knownRoles, r) {
+			return nil, "Unknown role."
+		}
+		has[r] = true
+	}
+	if !has["member"] {
+		return nil, "The Member role can't be removed."
+	}
+	out := []string{}
+	for _, r := range knownRoles {
+		if has[r] {
+			out = append(out, r)
+		}
+	}
+	return out, ""
 }

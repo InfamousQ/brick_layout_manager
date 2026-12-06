@@ -40,6 +40,8 @@ services:
       PORT: "8080"
       GOMEMLIMIT: 200MiB
       SESSION_ABSOLUTE_DAYS: "60"
+      # Caddy (the edge stand-in) adds the client's address to X-Forwarded-For.
+      CLIENT_IP_HEADER: X-Forwarded-For
     ports:
       - "${APP_PORT:-9080}:8080"
     # apply.build's Tiny size: 0.25 vCPU, 256 MiB.

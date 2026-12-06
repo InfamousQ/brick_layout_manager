@@ -89,15 +89,16 @@ type NewUser struct {
 	EmailConfirmed                       bool
 }
 
-// CreateUser inserts a member. The first account on a new installation also
-// becomes admin (rule 28); a transaction-level lock makes that race-safe.
+// CreateUser inserts a member and logs the sign-up (rule 66). The first
+// account on a new installation also becomes admin (rule 28); a
+// transaction-level lock makes that race-safe.
 func (s *Store) CreateUser(ctx context.Context, n NewUser) (User, error) {
 	if n.Status == "" {
 		n.Status = "active"
 	}
 	var u User
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(727275)`); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, adminLock); err != nil {
 			return err
 		}
 		var first bool
@@ -114,7 +115,10 @@ func (s *Store) CreateUser(ctx context.Context, n NewUser) (User, error) {
 			VALUES ($1, $2, $3, $4, $5, $6, $7)
 			RETURNING `+userColumns,
 			n.ID, n.Email, n.DisplayName, n.PasswordHash, roles, n.Status, n.EmailConfirmed))
-		return err
+		if err != nil {
+			return err
+		}
+		return logAccount(ctx, tx, u.ID, "signed-up", u.ID, "")
 	})
 	return u, uniqueViolation(err)
 }

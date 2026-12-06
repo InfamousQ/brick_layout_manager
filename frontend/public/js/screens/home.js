@@ -6,6 +6,7 @@
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { session } from '../core/session.js';
+import { siteSettings } from '../core/settings.js';
 import { icon } from '../ui/icons.js';
 import { countText, recentRow } from '../ui/module-card.js';
 import { openNewModuleDialog } from '../ui/new-module-dialog.js';
@@ -27,9 +28,10 @@ function intro() {
   return h('section', { class: 'hero', 'aria-labelledby': 'intro-title' },
     h('div', { class: 'hero-text' },
       h('h1', { id: 'intro-title' }, 'Design LEGO layout modules on a stud grid'),
-      h('p', {}, 'Draw your modules with coloured rectangles, share them in the gallery, and see what other builders have made. Anyone can browse modules – sign up to make your own.'),
+      h('p', {}, 'Draw your modules with coloured rectangles, share them in the gallery, and see what other builders have made. Anyone can browse modules',
+        siteSettings.signUpOpen ? ' – sign up to make your own.' : '. New accounts are closed for now.'),
       h('div', { class: 'actions' },
-        h('a', { href: '/sign-up', class: 'btn btn-lg' }, 'Create an account'),
+        siteSettings.signUpOpen ? h('a', { href: '/sign-up', class: 'btn btn-lg' }, 'Create an account') : null,
         h('a', { href: '/gallery', class: 'btn btn-lg btn-secondary' }, 'Browse modules'),
       ),
     ),

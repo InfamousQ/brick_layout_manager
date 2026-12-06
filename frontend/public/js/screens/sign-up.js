@@ -1,16 +1,35 @@
-// Sign up (ui/02): email, display name, password.
+// Sign up (ui/02): email, display name, password. When an admin has closed
+// sign-up, the screen says so instead (rule 81).
 // Email confirmation (rule 55) isn't in this proof of concept.
 
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { navigate, safeNext } from '../core/router.js';
 import { session } from '../core/session.js';
+import { siteSettings, updateSettings } from '../core/settings.js';
 import { field, showErrors } from '../ui/form.js';
+
+function closed(root) {
+  root.replaceChildren(
+    h('div', { class: 'narrow panel auth' },
+      h('h1', {}, 'Sign-up is closed'),
+      h('p', {}, 'New accounts can’t be created at the moment. Anyone can still browse the modules.'),
+      h('div', { class: 'actions' },
+        h('a', { href: '/gallery', class: 'btn btn-lg' }, 'Browse modules'),
+        h('a', { href: '/sign-in', class: 'btn btn-lg btn-secondary' }, 'Sign in'),
+      ),
+    ),
+  );
+}
 
 export function mount(root, params, query) {
   const next = query.get('next');
   if (session.user) {
     navigate(safeNext(next), { replace: true });
+    return;
+  }
+  if (!siteSettings.signUpOpen) {
+    closed(root);
     return;
   }
 
@@ -36,6 +55,11 @@ export function mount(root, params, query) {
       session.set(data.user);
       navigate(next ? safeNext(next) : '/', { replace: true });
     } catch (err) {
+      if (err.kind === 'sign_up_closed') {
+        updateSettings({ signUpOpen: false }); // closed since the page was loaded; the top bar follows
+        closed(root);
+        return;
+      }
       showErrors(err, fields, formError);
     } finally {
       submit.disabled = false;
