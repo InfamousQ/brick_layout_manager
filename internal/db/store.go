@@ -194,35 +194,35 @@ func (s *Store) DeleteExpiredSessions(ctx context.Context) (int64, error) {
 
 // --- Modules -------------------------------------------------------------------
 
-// Rect is stored as JSON inside the module, in drawing order (tech/01).
-type Rect = domain.Rect
+// Plate is stored as JSON inside the module, in drawing order (tech/01).
+type Plate = domain.Plate
 
 type Module struct {
 	ID, Name                string
 	Width, Height           int
 	Visibility              string
 	Description, ProjectURL string
-	Rectangles              []Rect
+	Plates                  []Plate
 	OwnerID, OwnerName      string
 	OwnerStatus             string
 	CreatedAt, UpdatedAt    time.Time
 }
 
 const moduleColumns = `m.id, m.name, m.width, m.height, m.visibility, m.description, m.project_url,
-	m.rectangles, u.id, u.display_name, u.status, m.created_at, m.updated_at`
+	m.plates, u.id, u.display_name, u.status, m.created_at, m.updated_at`
 
 func scanModule(row pgx.Row) (Module, error) {
 	var m Module
-	var rects []byte
+	var plates []byte
 	err := row.Scan(&m.ID, &m.Name, &m.Width, &m.Height, &m.Visibility, &m.Description, &m.ProjectURL,
-		&rects, &m.OwnerID, &m.OwnerName, &m.OwnerStatus, &m.CreatedAt, &m.UpdatedAt)
+		&plates, &m.OwnerID, &m.OwnerName, &m.OwnerStatus, &m.CreatedAt, &m.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return m, ErrNotFound
 	}
 	if err != nil {
 		return m, err
 	}
-	return m, json.Unmarshal(rects, &m.Rectangles)
+	return m, json.Unmarshal(plates, &m.Plates)
 }
 
 func (s *Store) Module(ctx context.Context, id string) (Module, error) {
@@ -244,7 +244,7 @@ func (s *Store) Gallery(ctx context.Context, q, ownerID string, limit, offset in
 		SELECT `+moduleColumns+`
 		FROM modules m JOIN users u ON u.id = m.owner_id
 		WHERE m.visibility = 'public' AND u.status = 'active'
-		  AND jsonb_array_length(m.rectangles) > 0
+		  AND jsonb_array_length(m.plates) > 0
 		  AND ($1 = '' OR m.name ILIKE $2 OR u.display_name ILIKE $2)
 		  AND ($3 = '' OR u.id = $3)
 		ORDER BY m.updated_at DESC, m.id
@@ -266,15 +266,15 @@ func (s *Store) Gallery(ctx context.Context, q, ownerID string, limit, offset in
 
 // InsertModule is used by the demo data (the editor comes later).
 func (s *Store) InsertModule(ctx context.Context, m Module) error {
-	rects, err := json.Marshal(m.Rectangles)
+	plates, err := json.Marshal(m.Plates)
 	if err != nil {
 		return err
 	}
 	_, err = s.pool.Exec(ctx, `
 		INSERT INTO modules (id, owner_id, name, width, height, visibility, description, project_url,
-		                     rectangles, created_at, updated_at)
+		                     plates, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)`,
 		m.ID, m.OwnerID, m.Name, m.Width, m.Height, m.Visibility, m.Description, m.ProjectURL,
-		rects, m.UpdatedAt)
+		plates, m.UpdatedAt)
 	return err
 }

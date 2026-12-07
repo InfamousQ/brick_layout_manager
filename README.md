@@ -1,6 +1,6 @@
 # Brick Layout Manager
 
-A browser tool for designing LEGO layout modules. Members draw a module as coloured, ordered rectangles on a stud grid; modules are saved on the server, can be kept hidden or made public, and public ones appear in a gallery and on the builder's profile page. Admins manage members, roles and sign-ups.
+A browser tool for designing LEGO layout modules. Members draw a module as coloured, ordered plates on a stud grid; modules are saved on the server, can be kept hidden or made public, and public ones appear in a gallery and on the builder's profile page. Admins manage members, roles and sign-ups.
 
 This repository is a proof of concept of the app written in Go, deployed to apply.build.
 

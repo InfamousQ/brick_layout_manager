@@ -285,20 +285,20 @@ func (a *api) updateMe(w http.ResponseWriter, r *http.Request) {
 const galleryPageSize = 24
 
 func moduleJSON(m db.Module, withNotes bool) map[string]any {
-	rects := make([]db.Rect, len(m.Rectangles))
-	copy(rects, m.Rectangles)
+	plates := make([]db.Plate, len(m.Plates))
+	copy(plates, m.Plates)
 	if !withNotes {
-		for i := range rects {
-			rects[i].Note = "" // left out of the JSON (rule 4)
+		for i := range plates {
+			plates[i].Note = "" // left out of the JSON (rule 4)
 		}
 	}
 	return map[string]any{
 		"id": m.ID, "name": m.Name, "width": m.Width, "height": m.Height,
 		"visibility": m.Visibility, "description": m.Description, "projectUrl": m.ProjectURL,
-		"rectangles": rects,
-		"owner":      map[string]string{"id": m.OwnerID, "displayName": m.OwnerName},
-		"createdAt":  m.CreatedAt.UTC(),
-		"updatedAt":  m.UpdatedAt.UTC(),
+		"plates":    plates,
+		"owner":     map[string]string{"id": m.OwnerID, "displayName": m.OwnerName},
+		"createdAt": m.CreatedAt.UTC(),
+		"updatedAt": m.UpdatedAt.UTC(),
 	}
 }
 

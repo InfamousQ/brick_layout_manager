@@ -36,7 +36,7 @@ func TestNormalizeModuleName(t *testing.T) {
 }
 
 func TestValidateModule(t *testing.T) {
-	ok := []Rect{
+	ok := []Plate{
 		{X: 1, Y: 1, Width: 32, Height: 32, Colour: "black"},
 		{X: 32, Y: 32, Width: 1, Height: 1, Colour: "white", Note: "corner"},
 	}
@@ -47,24 +47,24 @@ func TestValidateModule(t *testing.T) {
 	cases := []struct {
 		name   string
 		width  int
-		rects  []Rect
+		plates []Plate
 		desc   string
 		url    string
 		field  string
 		substr string
 	}{
 		{name: "too wide", width: 129, field: "width"},
-		{name: "outside right", width: 32, rects: []Rect{{X: 30, Y: 1, Width: 4, Height: 1, Colour: "white"}}, field: "rectangles", substr: "inside"},
-		{name: "x from 1", width: 32, rects: []Rect{{X: 0, Y: 1, Width: 1, Height: 1, Colour: "white"}}, field: "rectangles", substr: "inside"},
-		{name: "zero size", width: 32, rects: []Rect{{X: 1, Y: 1, Width: 0, Height: 1, Colour: "white"}}, field: "rectangles", substr: "1 × 1"},
-		{name: "unknown colour", width: 32, rects: []Rect{{X: 1, Y: 1, Width: 1, Height: 1, Colour: "pink"}}, field: "rectangles", substr: "colour"},
-		{name: "long note", width: 32, rects: []Rect{{X: 1, Y: 1, Width: 1, Height: 1, Colour: "white", Note: strings.Repeat("n", 201)}}, field: "rectangles", substr: "note"},
+		{name: "outside right", width: 32, plates: []Plate{{X: 30, Y: 1, Width: 4, Height: 1, Colour: "white"}}, field: "plates", substr: "inside"},
+		{name: "x from 1", width: 32, plates: []Plate{{X: 0, Y: 1, Width: 1, Height: 1, Colour: "white"}}, field: "plates", substr: "inside"},
+		{name: "zero size", width: 32, plates: []Plate{{X: 1, Y: 1, Width: 0, Height: 1, Colour: "white"}}, field: "plates", substr: "1 × 1"},
+		{name: "unknown colour", width: 32, plates: []Plate{{X: 1, Y: 1, Width: 1, Height: 1, Colour: "pink"}}, field: "plates", substr: "colour"},
+		{name: "long note", width: 32, plates: []Plate{{X: 1, Y: 1, Width: 1, Height: 1, Colour: "white", Note: strings.Repeat("n", 201)}}, field: "plates", substr: "note"},
 		{name: "long description", width: 32, desc: strings.Repeat("d", 2001), field: "description"},
 		{name: "bad url", width: 32, url: "javascript:alert(1)", field: "projectUrl"},
-		{name: "too many", width: 32, rects: make([]Rect, MaxRectangles+1), field: "rectangles", substr: "at most"},
+		{name: "too many", width: 32, plates: make([]Plate, MaxPlates+1), field: "plates", substr: "at most"},
 	}
 	for _, c := range cases {
-		errs := ValidateModule("M", c.width, 32, c.desc, c.url, c.rects)
+		errs := ValidateModule("M", c.width, 32, c.desc, c.url, c.plates)
 		if !strings.Contains(errs[c.field], c.substr) || errs[c.field] == "" {
 			t.Errorf("%s: errors = %v, want %s containing %q", c.name, errs, c.field, c.substr)
 		}

@@ -27,49 +27,49 @@ var users = []demoUser{
 	{"bob", "bob@example.com", "Blocked Bob", "", "", "blocked"},
 }
 
-type r = db.Rect
+type plate = db.Plate
 
 type demoModule struct {
 	owner, name, visibility, description, projectURL string
 	width, height                                    int
 	hoursAgo                                         int
-	rects                                            []r
+	plates                                           []plate
 }
 
-func dashes(y, from, to, step, length int, colour string) []r {
-	var out []r
+func dashes(y, from, to, step, length int, colour string) []plate {
+	var out []plate
 	for x := from; x+length-1 <= to; x += step {
-		out = append(out, r{X: x, Y: y, Width: length, Height: 1, Colour: colour})
+		out = append(out, plate{X: x, Y: y, Width: length, Height: 1, Colour: colour})
 	}
 	return out
 }
 
-func rows(x, width, from, to, step int, colour string) []r {
-	var out []r
+func rows(x, width, from, to, step int, colour string) []plate {
+	var out []plate
 	for y := from; y <= to; y += step {
-		out = append(out, r{X: x, Y: y, Width: width, Height: 1, Colour: colour})
+		out = append(out, plate{X: x, Y: y, Width: width, Height: 1, Colour: colour})
 	}
 	return out
 }
 
-func concat(parts ...[]r) []r {
-	var out []r
+func concat(parts ...[]plate) []plate {
+	var out []plate
 	for _, p := range parts {
 		out = append(out, p...)
 	}
 	return out
 }
 
-// Rectangles are in drawing order: the first is at the bottom (tech/03).
+// Plates are in drawing order: the first is at the bottom (tech/03).
 var modules = []demoModule{
 	{
 		owner: "ben", name: "Corner shop", visibility: "public", width: 32, height: 32, hoursAgo: 1,
 		description: "A corner shop with a bakery.\nBuilt for the 2027 club show.",
 		projectURL:  "https://example.com/corner-shop",
-		rects: concat([]r{
+		plates: concat([]plate{
 			{X: 1, Y: 1, Width: 32, Height: 32, Colour: "medium-stone-grey", Note: "Sidewalk"},
 			{X: 1, Y: 25, Width: 32, Height: 8, Colour: "dark-stone-grey", Note: "Road"},
-		}, dashes(28, 2, 32, 6, 4, "white"), []r{
+		}, dashes(28, 2, 32, 6, 4, "white"), []plate{
 			{X: 4, Y: 4, Width: 20, Height: 16, Colour: "bright-red", Note: "Shop"},
 			{X: 4, Y: 19, Width: 20, Height: 1, Colour: "white", Note: "Awning"},
 			{X: 12, Y: 16, Width: 4, Height: 3, Colour: "reddish-brown", Note: "Door"},
@@ -81,7 +81,7 @@ var modules = []demoModule{
 	{
 		owner: "cleo", name: "Town park", visibility: "public", width: 32, height: 32, hoursAgo: 3,
 		description: "A small park with a pond, paths and a few trees.",
-		rects: []r{
+		plates: []plate{
 			{X: 1, Y: 1, Width: 32, Height: 32, Colour: "bright-green", Note: "Grass"},
 			{X: 15, Y: 1, Width: 3, Height: 32, Colour: "brick-yellow", Note: "Path"},
 			{X: 1, Y: 15, Width: 32, Height: 3, Colour: "brick-yellow", Note: "Path"},
@@ -98,7 +98,7 @@ var modules = []demoModule{
 	{
 		owner: "ben", name: "Straight road", visibility: "public", width: 32, height: 16, hoursAgo: 6,
 		description: "A plain straight road. I bring four of these.",
-		rects: concat([]r{
+		plates: concat([]plate{
 			{X: 1, Y: 1, Width: 32, Height: 16, Colour: "medium-stone-grey", Note: "Sidewalks"},
 			{X: 1, Y: 4, Width: 32, Height: 9, Colour: "dark-stone-grey", Note: "Road"},
 		}, dashes(8, 2, 32, 6, 4, "white")),
@@ -106,7 +106,7 @@ var modules = []demoModule{
 	{
 		owner: "cleo", name: "River bend", visibility: "public", width: 48, height: 32, hoursAgo: 12,
 		description: "A river with a wooden bridge.",
-		rects: []r{
+		plates: []plate{
 			{X: 1, Y: 1, Width: 48, Height: 32, Colour: "bright-yellowish-green"},
 			{X: 1, Y: 6, Width: 14, Height: 6, Colour: "bright-blue", Note: "River"},
 			{X: 12, Y: 9, Width: 8, Height: 10, Colour: "bright-blue"},
@@ -122,7 +122,7 @@ var modules = []demoModule{
 		owner: "anna", name: "Train station", visibility: "public", width: 64, height: 32, hoursAgo: 24,
 		description: "Two tracks, a platform and the station building.",
 		projectURL:  "https://example.com/anna/station",
-		rects: []r{
+		plates: []plate{
 			{X: 1, Y: 1, Width: 64, Height: 32, Colour: "sand-green"},
 			{X: 1, Y: 4, Width: 64, Height: 8, Colour: "brick-yellow", Note: "Platform"},
 			{X: 10, Y: 1, Width: 24, Height: 6, Colour: "sand-yellow", Note: "Station building"},
@@ -139,9 +139,9 @@ var modules = []demoModule{
 	{
 		owner: "anna", name: "Farm field", visibility: "public", width: 32, height: 32, hoursAgo: 48,
 		description: "Rows of crops and a red barn.",
-		rects: concat([]r{
+		plates: concat([]plate{
 			{X: 1, Y: 1, Width: 32, Height: 32, Colour: "reddish-brown", Note: "Soil"},
-		}, rows(2, 30, 2, 31, 3, "bright-yellowish-green"), []r{
+		}, rows(2, 30, 2, 31, 3, "bright-yellowish-green"), []plate{
 			{X: 22, Y: 22, Width: 9, Height: 9, Colour: "new-dark-red", Note: "Barn"},
 			{X: 22, Y: 22, Width: 9, Height: 1, Colour: "white"},
 		}),
@@ -149,12 +149,12 @@ var modules = []demoModule{
 	// Hidden: only Ben (and admins) can open it; never in the gallery (rule 43).
 	{
 		owner: "ben", name: "Secret project", visibility: "hidden", width: 16, height: 16, hoursAgo: 2,
-		rects: []r{{X: 1, Y: 1, Width: 16, Height: 16, Colour: "bright-blue", Note: "Don't tell anyone"}},
+		plates: []plate{{X: 1, Y: 1, Width: 16, Height: 16, Colour: "bright-blue", Note: "Don't tell anyone"}},
 	},
 	// Public, but its owner is blocked: shown to no one but admins (rule 51).
 	{
 		owner: "bob", name: "Spam module", visibility: "public", width: 8, height: 8, hoursAgo: 0,
-		rects: []r{{X: 1, Y: 1, Width: 8, Height: 8, Colour: "bright-purple"}},
+		plates: []plate{{X: 1, Y: 1, Width: 8, Height: 8, Colour: "bright-purple"}},
 	},
 }
 
@@ -184,7 +184,7 @@ func Run(ctx context.Context, store *db.Store, log *slog.Logger) error {
 		err := store.InsertModule(ctx, db.Module{
 			ID: auth.NewID("m"), OwnerID: ids[d.owner], Name: d.name, Width: d.width, Height: d.height,
 			Visibility: d.visibility, Description: d.description, ProjectURL: d.projectURL,
-			Rectangles: d.rects, UpdatedAt: now.Add(-time.Duration(d.hoursAgo) * time.Hour),
+			Plates: d.plates, UpdatedAt: now.Add(-time.Duration(d.hoursAgo) * time.Hour),
 		})
 		if err != nil {
 			return err

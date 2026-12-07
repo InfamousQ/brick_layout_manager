@@ -1,5 +1,5 @@
-// Draws a module: black background, then the rectangles in drawing order
-// (first = bottom, tech/03), then the studs on top – the same studs as the
+// Draws a module: black background, then the plates in drawing order
+// (first = bottom, tech/03) with their edges, then the studs on top – the same studs as the
 // editor (ui/01). Used for thumbnails, the module view and the front page.
 // Notes are never drawn – and the gallery's data doesn't contain them (rule 4).
 //
@@ -9,7 +9,8 @@
 // shows there – studs are on the module only.
 
 import { h } from '../core/dom.js';
-import { colourHex, EMPTY_HEX } from '../model/colours.js';
+import { EMPTY_HEX } from '../model/colours.js';
+import { drawPlates } from './plates.js';
 import { drawStuds } from './studs.js';
 
 export function moduleCanvas(module) {
@@ -41,20 +42,10 @@ function paint(canvas, m, w, hgt, dpr) {
   const scale = Math.min(w / m.width, hgt / m.height); // CSS px per stud
   const ox = (w - m.width * scale) / 2;
   const oy = (hgt - m.height * scale) / 2;
-  // Edges snapped to device pixels, so neighbouring rectangles meet without seams.
-  const snapX = (gx) => Math.round((ox + gx * scale) * dpr) / dpr;
-  const snapY = (gy) => Math.round((oy + gy * scale) * dpr) / dpr;
-  const fill = (x, y, width, height) => {
-    const l = snapX(x);
-    const t = snapY(y);
-    ctx.fillRect(l, t, snapX(x + width) - l, snapY(y + height) - t);
-  };
-
+  // The black module, snapped to device pixels like the plates on it.
+  const snap = (v) => Math.round(v * dpr) / dpr;
   ctx.fillStyle = EMPTY_HEX;
-  fill(0, 0, m.width, m.height);
-  for (const r of m.rectangles) {
-    ctx.fillStyle = colourHex(r.colour);
-    fill(r.x - 1, r.y - 1, r.width, r.height); // studs are counted from 1 (rule 10)
-  }
+  ctx.fillRect(snap(ox), snap(oy), snap(ox + m.width * scale) - snap(ox), snap(oy + m.height * scale) - snap(oy));
+  drawPlates(ctx, m.plates, { ox, oy, scale, dpr });
   drawStuds(ctx, { ox, oy, scale, x0: 0, x1: m.width, y0: 0, y1: m.height });
 }

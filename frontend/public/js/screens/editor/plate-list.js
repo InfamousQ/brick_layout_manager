@@ -1,11 +1,11 @@
-// The rectangle list (ui/02): list order = drawing order, the top of the list
-// drawn on top. Unselected rectangles are compact rows; the selected one
-// shows its colour, note, X / Y / Width / Height, order buttons, Duplicate,
-// Move on grid and Delete.
+// The plate list (ui/02): list order = drawing order, the top of the list
+// drawn on top. Unselected plates are compact rows; the selected one
+// shows its colour, note, X / Y / Width / Height, order buttons, Duplicate
+// and Delete.
 
 import { h } from '../../core/dom.js';
 import { colourHex } from '../../model/colours.js';
-import { rectSummary, valueRange } from '../../model/module.js';
+import { plateSummary, valueRange } from '../../model/module.js';
 import { colourPicker } from '../../ui/colour-picker.js';
 import { icon } from '../../ui/icons.js';
 import { stepper } from '../../ui/stepper.js';
@@ -13,26 +13,26 @@ import { stepper } from '../../ui/stepper.js';
 const FIELDS = [['x', 'X'], ['y', 'Y'], ['width', 'Width'], ['height', 'Height']];
 
 // actions: select(id | null), setValue(id, key, n), setColour(id, key),
-// setNote(id, text), reorder(id, how), duplicate(id), toggleMove(id), remove(id)
-export function renderRectList(list, state, actions) {
+// setNote(id, text), reorder(id, how), duplicate(id), remove(id)
+export function renderPlateList(list, state, actions) {
   const m = state.module;
-  const n = m.rectangles.length;
+  const n = m.plates.length;
   const rows = [];
   for (let i = n - 1; i >= 0; i--) {
-    const r = m.rectangles[i];
+    const r = m.plates[i];
     const selected = r.id === state.selectedId;
-    const swatch = h('span', { class: 'rect-swatch', 'aria-hidden': 'true' });
+    const swatch = h('span', { class: 'plate-swatch', 'aria-hidden': 'true' });
     swatch.style.background = colourHex(r.colour);
     const head = h('button', {
-      type: 'button', class: 'rect-head', id: `row-${r.id}`, 'aria-expanded': selected ? 'true' : 'false',
+      type: 'button', class: 'plate-head', id: `row-${r.id}`, 'aria-expanded': selected ? 'true' : 'false',
     },
       swatch,
-      h('span', { class: `rect-title${r.note ? '' : ' untitled'}` }, r.note || 'Untitled'),
-      h('span', { class: 'rect-summary' }, rectSummary(r)),
+      h('span', { class: `plate-title${r.note ? '' : ' untitled'}` }, r.note || 'Untitled'),
+      h('span', { class: 'plate-summary' }, plateSummary(r)),
       icon('chevron-down'),
     );
     head.addEventListener('click', () => actions.select(selected ? null : r.id));
-    rows.push(h('li', { class: `rect-row${selected ? ' selected' : ''}`, 'data-id': r.id },
+    rows.push(h('li', { class: `plate-row${selected ? ' selected' : ''}`, 'data-id': r.id },
       head,
       selected ? details(r, i, n, state, actions) : null,
     ));
@@ -65,17 +65,12 @@ function details(r, index, count, state, actions) {
     return b;
   };
 
-  const moving = state.activeCorner === 'move';
   const dup = h('button', { type: 'button', class: 'btn btn-secondary', id: `dup-${r.id}` }, icon('copy'), 'Duplicate');
   dup.addEventListener('click', () => actions.duplicate(r.id));
-  const move = h('button', {
-    type: 'button', class: `btn btn-secondary move-btn${moving ? ' active' : ''}`, id: `move-${r.id}`, 'aria-pressed': moving ? 'true' : 'false',
-  }, icon('move'), moving ? 'Now tap the grid' : 'Move on grid');
-  move.addEventListener('click', () => actions.toggleMove(r.id));
   const del = h('button', { type: 'button', class: 'btn btn-danger-soft', id: `del-${r.id}` }, icon('trash'), 'Delete');
   del.addEventListener('click', () => actions.remove(r.id));
 
-  return h('div', { class: 'rect-details' },
+  return h('div', { class: 'plate-details' },
     colourPicker({ title: 'Colour', value: r.colour, onPick: (key) => actions.setColour(r.id, key), idPrefix: `col-${r.id}` }),
     h('div', { class: 'field' },
       h('label', { for: noteId }, 'Note ', h('span', { class: 'quiet' }, '(only shown in the editor)')),
@@ -92,6 +87,6 @@ function details(r, index, count, state, actions) {
         orderBtn('down', 'Down', atBottom), orderBtn('bottom', 'Bottom', atBottom),
       ),
     ),
-    h('div', { class: 'rect-actions' }, dup, move, del),
+    h('div', { class: 'plate-actions' }, dup, del),
   );
 }

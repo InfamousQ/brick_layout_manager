@@ -40,15 +40,15 @@ const (
 	ModuleNameMax  = 100  // rule 54 (Proposed)
 	DescriptionMax = 2000 // rule 54 (Proposed)
 	NoteMax        = 200  // rule 54 (Proposed)
-	// MaxRectangles keeps any module well inside the 1 MiB request limit,
+	// MaxPlates keeps any module well inside the 1 MiB request limit,
 	// even with every note at its longest (tech/03). Proof-of-concept value.
-	MaxRectangles = 1000
-	UntitledName  = "Untitled module" // rule 31
+	MaxPlates    = 1000
+	UntitledName = "Untitled module" // rule 31
 )
 
-// Rect is one rectangle as the API exchanges it: top-left stud counted from
+// Plate is one plate as the API exchanges it: top-left stud counted from
 // 1 (rule 10), size in studs, colour key and the owner's note.
-type Rect struct {
+type Plate struct {
 	X      int    `json:"x"`
 	Y      int    `json:"y"`
 	Width  int    `json:"width"`
@@ -111,10 +111,10 @@ func ValidateRename(name string) FieldErrors {
 }
 
 // ValidateModule checks a whole module as the editor saves it (tech/03,
-// "Save module"): every rectangle inside the module and at least 1 × 1
+// "Save module"): every plate inside the module and at least 1 × 1
 // (rule 34), known colours (rule 11), and the text limits of rule 54.
 // Strings must already be normalised.
-func ValidateModule(name string, width, height int, description, projectURL string, rects []Rect) FieldErrors {
+func ValidateModule(name string, width, height int, description, projectURL string, plates []Plate) FieldErrors {
 	errs := ValidateNewModule(name, width, height)
 	if utf8.RuneCountInString(description) > DescriptionMax {
 		errs["description"] = "Use at most 2,000 characters."
@@ -122,23 +122,23 @@ func ValidateModule(name string, width, height int, description, projectURL stri
 	if msg := CheckURL(projectURL); msg != "" {
 		errs["projectUrl"] = msg
 	}
-	if len(rects) > MaxRectangles {
-		errs["rectangles"] = fmt.Sprintf("A module can have at most %d rectangles.", MaxRectangles)
+	if len(plates) > MaxPlates {
+		errs["plates"] = fmt.Sprintf("A module can have at most %d plates.", MaxPlates)
 		return errs
 	}
 	if len(errs) > 0 {
-		return errs // the rectangles can't be checked against an invalid size
+		return errs // the plates can't be checked against an invalid size
 	}
-	for i, r := range rects {
-		if msg := checkRect(r, width, height); msg != "" {
-			errs["rectangles"] = fmt.Sprintf("Rectangle %d: %s", i+1, msg)
+	for i, r := range plates {
+		if msg := checkPlate(r, width, height); msg != "" {
+			errs["plates"] = fmt.Sprintf("Plate %d: %s", i+1, msg)
 			break
 		}
 	}
 	return errs
 }
 
-func checkRect(r Rect, width, height int) string {
+func checkPlate(r Plate, width, height int) string {
 	switch {
 	case r.Width < 1 || r.Height < 1:
 		return "the size must be at least 1 × 1."

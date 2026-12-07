@@ -1,4 +1,4 @@
-// Module view (ui/02): read-only, without notes or the rectangle list (rule 4).
+// Module view (ui/02): read-only, without notes or the plate list (rule 4).
 // A module the viewer may not see looks like a missing one (rule 49). The
 // owner gets an Edit button and the visibility badge.
 

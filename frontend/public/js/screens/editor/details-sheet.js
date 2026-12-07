@@ -1,6 +1,6 @@
 // Module details sheet (ui/02), opened by tapping the module name: name,
 // visibility, description, Project URL, size with the resize warning,
-// rectangle count, history, Copy link and Delete module.
+// plate count, history, Copy link and Delete module.
 //
 // Name, description and Project URL are saved like any other edit. The size
 // is a draft until Done; tapping outside (or Esc) cancels the size change.
@@ -55,7 +55,7 @@ export function openDetailsSheet(ctx) {
   function showVisibility() {
     const st = ctx.getState();
     const isPublic = st.visibility === 'public';
-    const empty = st.module.rectangles.length === 0;
+    const empty = st.module.plates.length === 0;
     switchBtn.setAttribute('aria-checked', isPublic ? 'true' : 'false');
     switchBtn.disabled = !isPublic && empty;
     visText.textContent = isPublic
@@ -171,7 +171,7 @@ export function openDetailsSheet(ctx) {
         h('div', { class: 'stepper-grid' }, sizeSteppers.map((st) => st.el)),
         warning,
       ),
-      h('p', { class: 'muted' }, `${countText(m.rectangles.length, 'rectangle', 'rectangles')} · uncovered area is black`),
+      h('p', { class: 'muted' }, `${countText(m.plates.length, 'plate', 'plates')} · uncovered area is black`),
       h('div', { class: 'sheet-section' }, h('h3', { class: 'field-label' }, 'History'), historyList),
       h('div', { class: 'sheet-section' }, h('div', { class: 'actions' }, copy)),
       h('div', { class: 'sheet-section' }, del),
