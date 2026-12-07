@@ -15,7 +15,7 @@ import { colourHex, EMPTY_HEX } from '../../model/colours.js';
 import { clampPan, cornerPoints, fitView, nearestStud, rulerStep, studAt, zoomAt } from '../../model/geometry.js';
 import { findPlate, plateFromCorners } from '../../model/module.js';
 import { drawPlates } from '../../render/plates.js';
-import { drawStuds } from '../../render/studs.js';
+import { drawStuds, studMask } from '../../render/studs.js';
 import { icon } from '../../ui/icons.js';
 
 const RULER_TOP = 20;
@@ -166,8 +166,9 @@ export function createGrid({ getState, onTap, onDragStart, onDragMove, onDragEnd
       }
     }
 
-    // Studs over the module (ui/01), the same as in every module drawing.
-    drawStuds(ctx, { ox, oy, scale: sc, x0, x1, y0, y1 });
+    // Studs over the module (ui/01), the same as in every module drawing:
+    // only where the topmost plate, or the uncovered base, has them.
+    drawStuds(ctx, { ox, oy, scale: sc, x0, x1, y0, y1, mask: studMask(m), cols: m.width });
 
     if (sel) {
       const l = ox + (sel.x - 1) * sc;

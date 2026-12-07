@@ -25,8 +25,11 @@ export function toSaved(module) {
     height: module.height,
     description: module.description ?? '',
     projectUrl: module.projectUrl ?? '',
-    plates: module.plates.map(({ x, y, width, height, colour, note }) =>
-      (note ? { x, y, width, height, colour, note } : { x, y, width, height, colour })),
+    baseStuds: module.baseStuds !== false,
+    plates: module.plates.map(({ x, y, width, height, colour, studs, note }) => {
+      const p = { x, y, width, height, colour, studs: studs !== false };
+      return note ? { ...p, note } : p;
+    }),
   };
 }
 
@@ -61,7 +64,7 @@ export function clampPlate(r, width, height) {
 // Adds a plate on top of the list (US-3.1). Returns { module, id }.
 export function addPlate(module, plate) {
   const id = newPlateId();
-  const r = clampPlate({ note: '', ...plate, id }, module.width, module.height);
+  const r = clampPlate({ note: '', studs: true, ...plate, id }, module.width, module.height);
   return { module: { ...module, plates: [...module.plates, r] }, id };
 }
 
@@ -99,6 +102,11 @@ export function setPlateColour(module, id, colour) {
 
 export function setPlateNote(module, id, note) {
   return replacePlate(module, id, (r) => ({ ...r, note }));
+}
+
+// Turns a plate's studs on or off (rule 82).
+export function setPlateStuds(module, id, studs) {
+  return replacePlate(module, id, (r) => ({ ...r, studs }));
 }
 
 // Moves the whole plate so its top-left stud is at (x, y), kept inside.
@@ -197,4 +205,4 @@ export function topPlateAt(module, x, y) {
 }
 
 // "8×6 at 5,3" – width×height at X,Y (ui/02).
-export const plateSummary = (r) => `${r.width}×${r.height} at ${r.x},${r.y}`;
+export const plateSummary = (r) => `${r.width}×${r.height} at ${r.x},${r.y}${r.studs === false ? ' · no studs' : ''}`;

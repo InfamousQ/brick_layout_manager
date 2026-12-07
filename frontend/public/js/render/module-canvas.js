@@ -11,7 +11,7 @@
 import { h } from '../core/dom.js';
 import { EMPTY_HEX } from '../model/colours.js';
 import { drawPlates } from './plates.js';
-import { drawStuds } from './studs.js';
+import { drawStuds, studMask } from './studs.js';
 
 export function moduleCanvas(module) {
   const canvas = h('canvas', {
@@ -47,5 +47,5 @@ function paint(canvas, m, w, hgt, dpr) {
   ctx.fillStyle = EMPTY_HEX;
   ctx.fillRect(snap(ox), snap(oy), snap(ox + m.width * scale) - snap(ox), snap(oy + m.height * scale) - snap(oy));
   drawPlates(ctx, m.plates, { ox, oy, scale, dpr });
-  drawStuds(ctx, { ox, oy, scale, x0: 0, x1: m.width, y0: 0, y1: m.height });
+  drawStuds(ctx, { ox, oy, scale, x0: 0, x1: m.width, y0: 0, y1: m.height, mask: studMask(m), cols: m.width });
 }

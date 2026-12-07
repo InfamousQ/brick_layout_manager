@@ -13,7 +13,7 @@ import { createStore } from '../../core/store.js';
 import { colourHex, colourOf } from '../../model/colours.js';
 import {
   addPlate, duplicatePlate, findPlate, moveCorner, movePlateTo, plateFromCorners, removePlate, reorder, resize,
-  setPlateColour, setPlateNote, setPlateValue, toSaved, topPlateAt, withIds,
+  setPlateColour, setPlateNote, setPlateStuds, setPlateValue, toSaved, topPlateAt, withIds,
 } from '../../model/module.js';
 import { colourPicker, recentColours, rememberColour } from '../../ui/colour-picker.js';
 import { confirmDialog } from '../../ui/dialog.js';
@@ -160,6 +160,7 @@ function build(root, loaded) {
     select: (rid) => store.set({ selectedId: rid, activeCorner: null, drawing: false, pendingCorner: null }),
     setValue: (rid, key, v) => commit(setPlateValue(get().module, rid, key, v)),
     setColour: (rid, key) => commit(setPlateColour(get().module, rid, key), { drawColour: key }),
+    setStuds: (rid, on) => commit(setPlateStuds(get().module, rid, on)),
     setNote: (rid, text) => {
       const r = findPlate(get().module, rid);
       if (r && (r.note ?? '') !== text) commit(setPlateNote(get().module, rid, text));

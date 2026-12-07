@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -47,14 +49,31 @@ const (
 )
 
 // Plate is one plate as the API exchanges it: top-left stud counted from
-// 1 (rule 10), size in studs, colour key and the owner's note.
+// 1 (rule 10), size in studs, colour key, whether its top has studs (rule 82)
+// and the owner's note.
 type Plate struct {
 	X      int    `json:"x"`
 	Y      int    `json:"y"`
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
 	Colour string `json:"colour"`
+	Studs  bool   `json:"studs"`
 	Note   string `json:"note,omitempty"`
+}
+
+// UnmarshalJSON reads a plate with studs on unless it says otherwise, so
+// plates saved before studs could be turned off keep them. Unknown fields
+// are refused, as in every request (decodeJSON).
+func (p *Plate) UnmarshalJSON(b []byte) error {
+	type plain Plate
+	v := plain{Studs: true}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&v); err != nil {
+		return err
+	}
+	*p = Plate(v)
+	return nil
 }
 
 // NormalizeModuleName trims the name; an empty name becomes "Untitled module" (rule 31).

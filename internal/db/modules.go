@@ -85,6 +85,7 @@ type ModuleSave struct {
 	Name, Description, ProjectURL string
 	Width, Height                 int
 	Plates                        []Plate
+	BaseStuds                     bool
 	BaseUpdatedAt                 time.Time
 }
 
@@ -111,9 +112,9 @@ func (s *Store) SaveModule(ctx context.Context, userID, id string, in ModuleSave
 		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE modules m SET name = $2, width = $3, height = $4, description = $5, project_url = $6,
-			       plates = $7, visibility = $8, updated_at = `+nextUpdatedAt+`
+			       plates = $7, base_studs = $8, visibility = $9, updated_at = `+nextUpdatedAt+`
 			WHERE m.id = $1`,
-			id, in.Name, in.Width, in.Height, in.Description, in.ProjectURL, plates, visibility); err != nil {
+			id, in.Name, in.Width, in.Height, in.Description, in.ProjectURL, plates, in.BaseStuds, visibility); err != nil {
 			return err
 		}
 		if in.Name != cur.name {
@@ -204,8 +205,8 @@ func (s *Store) DuplicateModule(ctx context.Context, userID, id, newID string) (
 		}
 		name := copyName(cur.name)
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO modules (id, owner_id, name, width, height, visibility, description, project_url, plates)
-			SELECT $2, owner_id, $3, width, height, 'hidden', description, project_url, plates
+			INSERT INTO modules (id, owner_id, name, width, height, visibility, description, project_url, plates, base_studs)
+			SELECT $2, owner_id, $3, width, height, 'hidden', description, project_url, plates, base_studs
 			FROM modules WHERE id = $1`, id, newID, name); err != nil {
 			return err
 		}
