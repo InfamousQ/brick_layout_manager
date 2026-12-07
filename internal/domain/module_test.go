@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"os"
 	"regexp"
 	"slices"
@@ -68,5 +69,20 @@ func TestValidateModule(t *testing.T) {
 		if !strings.Contains(errs[c.field], c.substr) || errs[c.field] == "" {
 			t.Errorf("%s: errors = %v, want %s containing %q", c.name, errs, c.field, c.substr)
 		}
+	}
+}
+
+func TestPlateStudsDefaultOn(t *testing.T) {
+	var plates []Plate
+	in := `[{"x":1,"y":1,"width":2,"height":2,"colour":"white"},` +
+		`{"x":1,"y":1,"width":2,"height":2,"colour":"white","studs":false}]`
+	if err := json.Unmarshal([]byte(in), &plates); err != nil {
+		t.Fatal(err)
+	}
+	if !plates[0].Studs || plates[1].Studs {
+		t.Errorf("studs = %v, %v; want true (missing), false", plates[0].Studs, plates[1].Studs)
+	}
+	if err := json.Unmarshal([]byte(`[{"x":1,"studz":true}]`), &plates); err == nil {
+		t.Error("an unknown plate field was accepted")
 	}
 }

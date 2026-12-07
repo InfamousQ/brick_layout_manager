@@ -64,6 +64,25 @@ func TestModuleLifecycle(t *testing.T) {
 		t.Error("updatedAt didn't change")
 	}
 
+	// Plates keep their studs unless turned off; the base can be smooth (rules 82, 83).
+	if p := saved["plates"].([]any); p[0].(map[string]any)["studs"] != true || saved["baseStuds"] != true {
+		t.Errorf("studs default: %v, base %v", p[0], saved["baseStuds"])
+	}
+	smooth := saveBody(saved, []map[string]any{{"x": 1, "y": 1, "width": 2, "height": 2, "colour": "white", "studs": false}})
+	smooth["baseStuds"] = false
+	if r := e.call(t, owner, "PUT", "/api/modules/"+id, smooth); r.status != 200 ||
+		r.module()["baseStuds"] != false || r.module()["plates"].([]any)[0].(map[string]any)["studs"] != false {
+		t.Fatalf("save smooth: %d %v", r.status, r.body)
+	} else {
+		back := saveBody(r.module(), plates)
+		back["name"] = "Park"
+		if r := e.call(t, owner, "PUT", "/api/modules/"+id, back); r.status != 200 || r.module()["baseStuds"] != true {
+			t.Fatalf("restore: %d %v", r.status, r.body)
+		} else {
+			saved = r.module()
+		}
+	}
+
 	// Saving again from the old version is a conflict and changes nothing (rule 59).
 	if r := e.call(t, owner, "PUT", "/api/modules/"+id, saveBody(m, nil)); r.status != 409 || r.errorKind() != "conflict" {
 		t.Fatalf("stale save: %d %v", r.status, r.body)

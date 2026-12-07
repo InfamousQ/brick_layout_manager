@@ -181,10 +181,13 @@ func Run(ctx context.Context, store *db.Store, log *slog.Logger) error {
 	}
 	now := time.Now()
 	for _, d := range modules {
+		for i := range d.plates {
+			d.plates[i].Studs = true
+		}
 		err := store.InsertModule(ctx, db.Module{
 			ID: auth.NewID("m"), OwnerID: ids[d.owner], Name: d.name, Width: d.width, Height: d.height,
 			Visibility: d.visibility, Description: d.description, ProjectURL: d.projectURL,
-			Plates: d.plates, UpdatedAt: now.Add(-time.Duration(d.hoursAgo) * time.Hour),
+			Plates: d.plates, BaseStuds: true, UpdatedAt: now.Add(-time.Duration(d.hoursAgo) * time.Hour),
 		})
 		if err != nil {
 			return err

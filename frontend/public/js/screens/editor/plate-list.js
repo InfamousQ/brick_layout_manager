@@ -13,7 +13,7 @@ import { stepper } from '../../ui/stepper.js';
 const FIELDS = [['x', 'X'], ['y', 'Y'], ['width', 'Width'], ['height', 'Height']];
 
 // actions: select(id | null), setValue(id, key, n), setColour(id, key),
-// setNote(id, text), reorder(id, how), duplicate(id), remove(id)
+// setNote(id, text), setStuds(id, on), reorder(id, how), duplicate(id), remove(id)
 export function renderPlateList(list, state, actions) {
   const m = state.module;
   const n = m.plates.length;
@@ -52,6 +52,15 @@ function details(r, index, count, state, actions) {
     if (e.key === 'Enter') note.blur();
   });
 
+  // Studs on top, or a smooth top (rule 82).
+  const studsLabel = `studs-label-${r.id}`;
+  const hasStuds = r.studs !== false;
+  const studs = h('button', {
+    type: 'button', role: 'switch', class: 'switch', id: `studs-${r.id}`,
+    'aria-checked': hasStuds ? 'true' : 'false', 'aria-labelledby': studsLabel,
+  });
+  studs.addEventListener('click', () => actions.setStuds(r.id, !hasStuds));
+
   const steppers = FIELDS.map(([key, label]) => {
     const [min, max] = valueRange(m, r, key);
     return stepper({ id: `${key}-${r.id}`, label, value: r[key], min, max, onChange: (v) => actions.setValue(r.id, key, v) }).el;
@@ -72,6 +81,13 @@ function details(r, index, count, state, actions) {
 
   return h('div', { class: 'plate-details' },
     colourPicker({ title: 'Colour', value: r.colour, onPick: (key) => actions.setColour(r.id, key), idPrefix: `col-${r.id}` }),
+    h('div', { class: 'field switch-row' },
+      h('span', { class: 'switch-text' },
+        h('span', { class: 'field-label', id: studsLabel }, 'Studs'),
+        h('span', { class: 'field-hint' }, hasStuds ? 'Studs on top.' : 'Smooth top, like a tile.'),
+      ),
+      studs,
+    ),
     h('div', { class: 'field' },
       h('label', { for: noteId }, 'Note ', h('span', { class: 'quiet' }, '(only shown in the editor)')),
       note,

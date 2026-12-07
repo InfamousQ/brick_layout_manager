@@ -296,6 +296,7 @@ func moduleJSON(m db.Module, withNotes bool) map[string]any {
 		"id": m.ID, "name": m.Name, "width": m.Width, "height": m.Height,
 		"visibility": m.Visibility, "description": m.Description, "projectUrl": m.ProjectURL,
 		"plates":    plates,
+		"baseStuds": m.BaseStuds,
 		"owner":     map[string]string{"id": m.OwnerID, "displayName": m.OwnerName},
 		"createdAt": m.CreatedAt.UTC(),
 		"updatedAt": m.UpdatedAt.UTC(),

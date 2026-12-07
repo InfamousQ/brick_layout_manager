@@ -1,6 +1,6 @@
 // Module details sheet (ui/02), opened by tapping the module name: name,
 // visibility, description, Project URL, size with the resize warning,
-// plate count, history, Copy link and Delete module.
+// base studs, plate count, history, Copy link and Delete module.
 //
 // Name, description and Project URL are saved like any other edit. The size
 // is a draft until Done; tapping outside (or Esc) cancels the size change.
@@ -76,6 +76,21 @@ export function openDetailsSheet(ctx) {
     showVisibility();
   });
   showVisibility();
+
+  // Studs on the base, the area no plate covers (rule 83)
+  const baseLabel = dialogId('base-studs');
+  const baseSwitch = h('button', { type: 'button', role: 'switch', class: 'switch', 'aria-labelledby': baseLabel });
+  const baseText = h('span', { class: 'field-hint' });
+  function showBase() {
+    const on = ctx.getState().module.baseStuds !== false;
+    baseSwitch.setAttribute('aria-checked', on ? 'true' : 'false');
+    baseText.textContent = on ? 'The black area no plate covers has studs.' : 'The black area no plate covers is smooth.';
+  }
+  baseSwitch.addEventListener('click', () => {
+    ctx.setDetails({ baseStuds: ctx.getState().module.baseStuds === false });
+    showBase();
+  });
+  showBase();
 
   // Description and Project URL (rules 52–54)
   const descId = dialogId('module-desc');
@@ -170,6 +185,10 @@ export function openDetailsSheet(ctx) {
         h('span', { class: 'field-label' }, 'Module size (studs)'),
         h('div', { class: 'stepper-grid' }, sizeSteppers.map((st) => st.el)),
         warning,
+      ),
+      h('div', { class: 'field switch-row' },
+        h('span', { class: 'switch-text' }, h('span', { class: 'field-label', id: baseLabel }, 'Base has studs'), baseText),
+        baseSwitch,
       ),
       h('p', { class: 'muted' }, `${countText(m.plates.length, 'plate', 'plates')} · uncovered area is black`),
       h('div', { class: 'sheet-section' }, h('h3', { class: 'field-label' }, 'History'), historyList),

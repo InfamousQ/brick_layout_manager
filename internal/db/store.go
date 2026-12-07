@@ -203,19 +203,20 @@ type Module struct {
 	Visibility              string
 	Description, ProjectURL string
 	Plates                  []Plate
+	BaseStuds               bool // the uncovered area has studs (rule 83)
 	OwnerID, OwnerName      string
 	OwnerStatus             string
 	CreatedAt, UpdatedAt    time.Time
 }
 
 const moduleColumns = `m.id, m.name, m.width, m.height, m.visibility, m.description, m.project_url,
-	m.plates, u.id, u.display_name, u.status, m.created_at, m.updated_at`
+	m.plates, m.base_studs, u.id, u.display_name, u.status, m.created_at, m.updated_at`
 
 func scanModule(row pgx.Row) (Module, error) {
 	var m Module
 	var plates []byte
 	err := row.Scan(&m.ID, &m.Name, &m.Width, &m.Height, &m.Visibility, &m.Description, &m.ProjectURL,
-		&plates, &m.OwnerID, &m.OwnerName, &m.OwnerStatus, &m.CreatedAt, &m.UpdatedAt)
+		&plates, &m.BaseStuds, &m.OwnerID, &m.OwnerName, &m.OwnerStatus, &m.CreatedAt, &m.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return m, ErrNotFound
 	}
@@ -272,9 +273,9 @@ func (s *Store) InsertModule(ctx context.Context, m Module) error {
 	}
 	_, err = s.pool.Exec(ctx, `
 		INSERT INTO modules (id, owner_id, name, width, height, visibility, description, project_url,
-		                     plates, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)`,
+		                     plates, base_studs, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)`,
 		m.ID, m.OwnerID, m.Name, m.Width, m.Height, m.Visibility, m.Description, m.ProjectURL,
-		plates, m.UpdatedAt)
+		plates, m.BaseStuds, m.UpdatedAt)
 	return err
 }

@@ -79,6 +79,7 @@ func (a *api) saveModule(w http.ResponseWriter, r *http.Request) {
 		Description   string         `json:"description"`
 		ProjectURL    string         `json:"projectUrl"`
 		Plates        []domain.Plate `json:"plates"`
+		BaseStuds     *bool          `json:"baseStuds"`
 		BaseUpdatedAt time.Time      `json:"baseUpdatedAt"`
 	}
 	if !decodeJSON(w, r, &in) {
@@ -91,6 +92,7 @@ func (a *api) saveModule(w http.ResponseWriter, r *http.Request) {
 		Description:   domain.NormalizeText(in.Description),
 		ProjectURL:    strings.TrimSpace(in.ProjectURL),
 		Plates:        in.Plates,
+		BaseStuds:     in.BaseStuds == nil || *in.BaseStuds, // on unless the save says otherwise
 		BaseUpdatedAt: in.BaseUpdatedAt,
 	}
 	if save.Plates == nil {
