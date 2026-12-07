@@ -143,29 +143,6 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .stepper-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .stepper-cell { display: grid; gap: 4px; }
 
-/* Segmented control */
-.segmented {
-  display: flex;
-  padding: 3px;
-  gap: 2px;
-  background: var(--c-segment);
-  border-radius: var(--r-lg);
-}
-.segmented button {
-  height: 42px;
-  padding: 0 14px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.segmented button[aria-pressed="true"] { background: var(--c-surface); box-shadow: var(--shadow-raised); }
-
 /* Switch (Public / Hidden) */
 .switch-row { display: flex; align-items: center; gap: 12px; }
 .switch-row .switch-text { flex: 1; min-width: 0; display: grid; gap: 2px; }

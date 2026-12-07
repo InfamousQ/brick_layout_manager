@@ -1,5 +1,5 @@
 // Module editor (ui/02, spec/03 section 3; Claude Design "LEGO Module Editor –
-// mobile design"). Phone: grid on top, rectangle list in a bottom sheet;
+// mobile design"). Phone: grid on top, plate list in a bottom sheet;
 // desktop: the list in a side panel. Every edit goes through commit(), which
 // keeps the undo history and starts the autosave (tech/02).
 
@@ -12,8 +12,8 @@ import { session } from '../../core/session.js';
 import { createStore } from '../../core/store.js';
 import { colourHex, colourOf } from '../../model/colours.js';
 import {
-  addRect, duplicateRect, findRect, moveCorner, moveRectTo, rectFromCorners, removeRect, reorder, resize,
-  setRectColour, setRectNote, setRectValue, toSaved, topRectAt, withIds,
+  addPlate, duplicatePlate, findPlate, moveCorner, movePlateTo, plateFromCorners, removePlate, reorder, resize,
+  setPlateColour, setPlateNote, setPlateValue, toSaved, topPlateAt, withIds,
 } from '../../model/module.js';
 import { colourPicker, recentColours, rememberColour } from '../../ui/colour-picker.js';
 import { confirmDialog } from '../../ui/dialog.js';
@@ -24,7 +24,7 @@ import { copyModuleLink } from '../my-modules.js';
 import { showChangedElsewhere } from './changed-elsewhere.js';
 import { openDetailsSheet } from './details-sheet.js';
 import { createGrid } from './grid.js';
-import { renderRectList } from './rect-list.js';
+import { renderPlateList } from './plate-list.js';
 
 const SAVE_TEXT = {
   saved: 'Saved',
@@ -86,9 +86,9 @@ function build(root, loaded) {
     module: withIds(loaded),
     visibility: loaded.visibility,
     selectedId: null,
-    mode: 'select',          // 'select' | 'draw'
+    drawing: false,          // "Draw new plate" is on; otherwise taps select (ui/02)
     pendingCorner: null,     // first corner while drawing
-    activeCorner: null,      // 'tl' | 'tr' | 'bl' | 'br' | 'move' – waiting for a tap on the grid
+    activeCorner: null,      // 'tl' | 'tr' | 'bl' | 'br' – the corner handle being dragged
     drawColour: recentColours()[0] ?? 'brick-yellow',
     preview: null,           // the module while a drag is in progress
     saveStatus: 'saved',
@@ -117,7 +117,7 @@ function build(root, loaded) {
     history.clear(); // US-3.13
     autosave.reset();
     store.set({
-      module: withIds(module), visibility: module.visibility, selectedId: null, mode: 'select',
+      module: withIds(module), visibility: module.visibility, selectedId: null, drawing: false,
       pendingCorner: null, activeCorner: null, preview: null,
     });
     grid.fit();
@@ -136,104 +136,90 @@ function build(root, loaded) {
 
   function restore(snapshot) {
     if (!snapshot) return;
-    const keep = findRect(snapshot.module, get().selectedId) ? get().selectedId : null;
+    const keep = findPlate(snapshot.module, get().selectedId) ? get().selectedId : null;
     store.set({ module: snapshot.module, selectedId: keep, activeCorner: null, pendingCorner: null, preview: null });
     autosave.changed();
   }
   const undo = () => restore(history.undo({ module: get().module, selectedId: get().selectedId }));
   const redo = () => restore(history.redo({ module: get().module, selectedId: get().selectedId }));
 
-  function setMode(mode) {
-    store.set({ mode, pendingCorner: null, activeCorner: null, selectedId: mode === 'draw' ? null : get().selectedId });
+  // Drawing a new plate is the only mode; the editor otherwise selects.
+  function setDrawing(on) {
+    store.set({ drawing: on, pendingCorner: null, activeCorner: null, selectedId: on ? null : get().selectedId });
   }
 
-  function createRect(a, b) {
+  function createPlate(a, b) {
     const s = get();
     rememberColour(s.drawColour);
-    const { module, id: newId } = addRect(s.module, { ...rectFromCorners(a, b), colour: s.drawColour });
-    // The new rectangle is selected and the editor returns to selecting (US-3.1).
-    commit(module, { selectedId: newId, mode: 'select', pendingCorner: null });
+    const { module, id: newId } = addPlate(s.module, { ...plateFromCorners(a, b), colour: s.drawColour });
+    // The new plate is selected and drawing ends (US-3.1).
+    commit(module, { selectedId: newId, drawing: false, pendingCorner: null });
   }
 
   const actions = {
-    select: (rid) => store.set({ selectedId: rid, activeCorner: null, mode: 'select', pendingCorner: null }),
-    setValue: (rid, key, v) => commit(setRectValue(get().module, rid, key, v)),
-    setColour: (rid, key) => commit(setRectColour(get().module, rid, key), { drawColour: key }),
+    select: (rid) => store.set({ selectedId: rid, activeCorner: null, drawing: false, pendingCorner: null }),
+    setValue: (rid, key, v) => commit(setPlateValue(get().module, rid, key, v)),
+    setColour: (rid, key) => commit(setPlateColour(get().module, rid, key), { drawColour: key }),
     setNote: (rid, text) => {
-      const r = findRect(get().module, rid);
-      if (r && (r.note ?? '') !== text) commit(setRectNote(get().module, rid, text));
+      const r = findPlate(get().module, rid);
+      if (r && (r.note ?? '') !== text) commit(setPlateNote(get().module, rid, text));
     },
     reorder: (rid, how) => commit(reorder(get().module, rid, how)),
     duplicate: (rid) => {
-      // The copy is selected with Move on grid on, so the next tap places it (ui/02).
-      const { module, id: copyId } = duplicateRect(get().module, rid);
-      if (copyId) commit(module, { selectedId: copyId, activeCorner: 'move' });
+      // The copy is selected, ready for its corners or values to be changed (ui/02).
+      const { module, id: copyId } = duplicatePlate(get().module, rid);
+      if (copyId) commit(module, { selectedId: copyId });
     },
-    toggleMove: () => store.set({ activeCorner: get().activeCorner === 'move' ? null : 'move' }),
-    remove: (rid) => commit(removeRect(get().module, rid), { selectedId: null, activeCorner: null }),
+    remove: (rid) => commit(removePlate(get().module, rid), { selectedId: null, activeCorner: null }),
   };
 
   // --- Grid input --------------------------------------------------------------------
 
-  let drag = null; // { kind, base, offset, startedPending }
+  let drag = null; // { kind, base, corner, start, startedPending }
 
+  // Tapping the grid draws only while drawing a new plate. Otherwise it
+  // only selects: a plate is changed by dragging its corner handles or
+  // editing its values (US-3.5).
   function onTap(info) {
     const s = get();
-    if (s.mode === 'draw') {
+    if (s.drawing) {
       if (!info.stud) return;
       if (!s.pendingCorner) store.set({ pendingCorner: info.stud });
-      else createRect(s.pendingCorner, info.stud); // the same stud twice is 1 × 1 (rule 13)
+      else createPlate(s.pendingCorner, info.stud); // the same stud twice is 1 × 1 (rule 13)
       return;
     }
-    const sel = s.selectedId ? findRect(s.module, s.selectedId) : null;
-    if (sel && info.handle) {
-      store.set({ activeCorner: s.activeCorner === info.handle ? null : info.handle });
-      return;
-    }
-    if (sel && s.activeCorner) {
-      const module = s.activeCorner === 'move'
-        ? moveRectTo(s.module, sel.id, info.nearest.x, info.nearest.y)
-        : moveCorner(s.module, sel.id, s.activeCorner, info.nearest);
-      commit(module, { activeCorner: null });
-      return;
-    }
-    const hit = info.stud ? topRectAt(s.module, info.stud.x, info.stud.y) : null;
+    if (info.handle) return; // a tap on a handle keeps the selection
+    const hit = info.stud ? topPlateAt(s.module, info.stud.x, info.stud.y) : null;
     store.set({ selectedId: hit, activeCorner: null });
   }
 
-  // Desktop: drag to draw, drag a handle to resize, drag a rectangle to move it (ui/02).
+  // Drag a corner handle to resize (mouse, pen or finger); with a mouse or pen,
+  // drag while drawing a new plate (ui/02). The grid only starts a touch drag on a handle.
   function onDragStart(info) {
     const s = get();
-    if (s.mode === 'draw') {
+    if (s.drawing) {
       if (!info.stud && !s.pendingCorner) return false;
       drag = { kind: 'draw', startedPending: !!s.pendingCorner, start: s.pendingCorner ?? info.stud };
       if (!s.pendingCorner) store.set({ pendingCorner: info.stud });
       return true;
     }
-    const sel = s.selectedId ? findRect(s.module, s.selectedId) : null;
+    const sel = s.selectedId ? findPlate(s.module, s.selectedId) : null;
     if (sel && info.handle) {
       drag = { kind: 'corner', corner: info.handle, base: s.module };
       store.set({ activeCorner: info.handle });
       return true;
     }
-    const hitId = info.stud ? topRectAt(s.module, info.stud.x, info.stud.y) : null;
-    const target = hitId ? findRect(s.module, hitId) : null;
-    if (!target) return false;
-    drag = { kind: 'move', id: target.id, base: s.module, offset: { x: info.stud.x - target.x, y: info.stud.y - target.y } };
-    store.set({ selectedId: target.id, activeCorner: 'move' });
-    return true;
+    return false;
   }
 
-  function dragResult(info) {
-    if (drag.kind === 'corner') return moveCorner(drag.base, get().selectedId, drag.corner, info.nearest);
-    if (drag.kind === 'move') return moveRectTo(drag.base, drag.id, info.nearest.x - drag.offset.x, info.nearest.y - drag.offset.y);
-    return null;
+  function dragResult(d, info) {
+    return moveCorner(d.base, get().selectedId, d.corner, info.nearest);
   }
 
   function onDragMove(info) {
     if (!drag) return;
     if (drag.kind === 'draw') grid.redraw(); // the preview follows the mouse
-    else store.set({ preview: dragResult(info) });
+    else store.set({ preview: dragResult(drag, info) });
   }
 
   function onDragEnd(info) {
@@ -242,11 +228,11 @@ function build(root, loaded) {
     drag = null;
     if (d.kind === 'draw') {
       const end = info.nearest;
-      if (d.startedPending || end.x !== d.start.x || end.y !== d.start.y) createRect(d.start, end);
+      if (d.startedPending || end.x !== d.start.x || end.y !== d.start.y) createPlate(d.start, end);
       return;
     }
-    const module = dragResult(info);
-    const moved = JSON.stringify(findRect(module, get().selectedId)) !== JSON.stringify(findRect(d.base, get().selectedId));
+    const module = dragResult(d, info);
+    const moved = JSON.stringify(findPlate(module, get().selectedId)) !== JSON.stringify(findPlate(d.base, get().selectedId));
     if (moved) commit(module, { activeCorner: null });
     else store.set({ preview: null, activeCorner: null });
   }
@@ -272,10 +258,10 @@ function build(root, loaded) {
   titleBtn.addEventListener('click', openDetails);
   const saveLabel = h('span', { class: 'save-status', role: 'status', 'aria-live': 'polite' });
 
-  const selectBtn = h('button', { type: 'button' }, icon('select'), 'Select');
-  const drawBtn = h('button', { type: 'button' }, icon('draw'), 'Draw');
-  selectBtn.addEventListener('click', () => setMode('select'));
-  drawBtn.addEventListener('click', () => setMode('draw'));
+  // "Draw new plate" is the first item of the plate list (ui/02);
+  // pressed again, it stops drawing.
+  const drawBtn = h('button', { type: 'button', class: 'draw-new', 'aria-pressed': 'false' });
+  drawBtn.addEventListener('click', () => setDrawing(!get().drawing));
   const undoBtn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Undo' }, icon('undo', 22));
   const redoBtn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Redo' }, icon('redo', 22));
   undoBtn.addEventListener('click', undo);
@@ -284,28 +270,23 @@ function build(root, loaded) {
   const hintText = h('span', { class: 'ed-hint-text' });
   const hintColour = h('span', { class: 'ed-hint-colour' });
   const cancelBtn = h('button', { type: 'button', class: 'btn btn-secondary ed-cancel' }, 'Cancel');
-  cancelBtn.addEventListener('click', () => store.set({ pendingCorner: null, activeCorner: null }));
+  cancelBtn.addEventListener('click', () => setDrawing(false));
 
-  const listEl = h('ul', { class: 'rect-list' });
+  const listEl = h('ul', { class: 'plate-list' });
   const countEl = h('span', { class: 'muted' });
   const drawColourBox = h('div', { class: 'draw-colour' });
-  const listScroll = h('div', { class: 'ed-list-scroll' }, drawColourBox, listEl);
+  const listScroll = h('div', { class: 'ed-list-scroll' }, drawBtn, drawColourBox, listEl);
 
   const editor = h('div', { class: 'editor' },
-    h('header', { class: 'ed-header' }, back, titleBtn, saveLabel),
+    h('header', { class: 'ed-header' }, back, titleBtn, saveLabel, h('span', { class: 'ed-undo' }, undoBtn, redoBtn)),
     h('div', { class: 'ed-body' },
       h('div', { class: 'ed-main' },
-        h('div', { class: 'ed-toolbar' },
-          h('div', { class: 'segmented', role: 'group', 'aria-label': 'Editing mode' }, selectBtn, drawBtn),
-          h('span', { class: 'ed-spacer' }),
-          undoBtn, redoBtn,
-        ),
         h('div', { class: 'ed-hint' }, hintText, hintColour, cancelBtn),
         grid.el,
       ),
-      h('section', { class: 'ed-panel', 'aria-label': 'Rectangles' },
+      h('section', { class: 'ed-panel', 'aria-label': 'Plates' },
         h('div', { class: 'ed-panel-head' },
-          h('h2', {}, 'Rectangles ', countEl),
+          h('h2', {}, 'Plates ', countEl),
           h('span', { class: 'ed-panel-note' }, 'Top of list is drawn on top'),
         ),
         listScroll,
@@ -318,14 +299,12 @@ function build(root, loaded) {
 
   function hint(s) {
     const fine = finePointer();
-    if (s.mode === 'draw') {
-      if (!s.pendingCorner) return fine ? 'Click the first corner, or drag out the rectangle' : 'Tap the first corner of the new rectangle';
+    if (s.drawing) {
+      if (!s.pendingCorner) return fine ? 'Click the first corner, or drag out the plate' : 'Tap the first corner of the new plate';
       return 'Tap the opposite corner – the same stud again makes 1 × 1';
     }
-    if (s.activeCorner === 'move') return 'Tap where the top-left corner should go';
-    if (s.activeCorner) return 'Tap the stud where this corner should go';
-    if (s.selectedId) return fine ? 'Drag a corner or the rectangle, or edit the values' : 'Tap a corner handle to move it, or edit below';
-    return s.module.rectangles.length ? 'Tap a rectangle to select it' : 'Choose Draw to add the first rectangle';
+    if (s.selectedId) return fine ? 'Drag a corner, or edit the values' : 'Drag a corner handle, or edit the values below';
+    return s.module.plates.length ? 'Tap a plate to select it' : 'Choose Draw new plate to add the first one';
   }
 
   function renderChrome(s) {
@@ -339,14 +318,14 @@ function build(root, loaded) {
     saveLabel.textContent = s.saveStatus === 'error' && s.saveMessage ? `Not saved – ${s.saveMessage}` : SAVE_TEXT[s.saveStatus];
     saveLabel.dataset.status = s.saveStatus;
 
-    selectBtn.setAttribute('aria-pressed', s.mode === 'select' ? 'true' : 'false');
-    drawBtn.setAttribute('aria-pressed', s.mode === 'draw' ? 'true' : 'false');
+    drawBtn.setAttribute('aria-pressed', s.drawing ? 'true' : 'false');
+    drawBtn.replaceChildren(...(s.drawing ? [icon('close'), 'Cancel drawing'] : [icon('draw'), 'Draw new plate']));
     undoBtn.disabled = !history.canUndo;
     redoBtn.disabled = !history.canRedo;
 
     hintText.textContent = hint(s);
-    cancelBtn.hidden = !(s.pendingCorner || s.activeCorner);
-    if (s.mode === 'draw') {
+    cancelBtn.hidden = !s.drawing;
+    if (s.drawing) {
       const chip = h('span', { class: 'chip', 'aria-hidden': 'true' });
       chip.style.background = colourHex(s.drawColour);
       hintColour.replaceChildren(chip, colourOf(s.drawColour)?.name ?? '');
@@ -354,26 +333,26 @@ function build(root, loaded) {
     } else {
       hintColour.hidden = true;
     }
-    countEl.textContent = String(m.rectangles.length);
+    countEl.textContent = String(m.plates.length);
   }
 
   function renderList(s, prev) {
     // Keep focus on the same control when the list is rebuilt.
     const focusId = document.activeElement?.id;
-    if (s.mode === 'draw') {
+    if (s.drawing) {
       drawColourBox.replaceChildren(colourPicker({
-        title: 'Colour for new rectangles', value: s.drawColour, idPrefix: 'draw',
+        title: 'Colour for new plates', value: s.drawColour, idPrefix: 'draw',
         onPick: (key) => store.set({ drawColour: key }),
       }));
       drawColourBox.hidden = false;
-      if (prev?.mode !== 'draw') listScroll.scrollTop = 0; // show the colour for new rectangles
+      if (!prev?.drawing) listScroll.scrollTop = 0; // show the colour for new plates
     } else {
       drawColourBox.hidden = true;
       drawColourBox.replaceChildren();
     }
-    renderRectList(listEl, s, actions);
-    if (!s.module.rectangles.length) {
-      listEl.append(h('li', { class: 'muted rect-empty' }, s.mode === 'draw' ? 'Tap two corners on the grid.' : 'No rectangles yet.'));
+    renderPlateList(listEl, s, actions);
+    if (!s.module.plates.length) {
+      listEl.append(h('li', { class: 'muted plate-empty' }, s.drawing ? 'Tap two corners on the grid.' : 'No plates yet.'));
     }
     if (focusId && document.activeElement?.id !== focusId) document.getElementById(focusId)?.focus();
     // Selecting on the grid scrolls the list to the row (ui/02).
@@ -385,8 +364,8 @@ function build(root, loaded) {
   store.subscribe((s, prev) => {
     renderChrome(s);
     grid.redraw();
-    if (s.module !== prev.module || s.selectedId !== prev.selectedId || s.mode !== prev.mode
-        || s.drawColour !== prev.drawColour || s.activeCorner !== prev.activeCorner) {
+    if (s.module !== prev.module || s.selectedId !== prev.selectedId || s.drawing !== prev.drawing
+        || s.drawColour !== prev.drawColour) {
       renderList(s, prev);
     }
   });
@@ -405,10 +384,10 @@ function build(root, loaded) {
       },
       resize: (w, hgt) => {
         const module = resize(get().module, w, hgt);
-        commit(module, { selectedId: findRect(module, get().selectedId) ? get().selectedId : null });
+        commit(module, { selectedId: findPlate(module, get().selectedId) ? get().selectedId : null });
       },
       setVisibility: async (visibility) => {
-        // The server checks the saved rectangles (rule 64), so save first.
+        // The server checks the saved plates (rule 64), so save first.
         if (!(await autosave.flush())) throw new Error('The latest changes aren’t saved yet. Try again in a moment.');
         const { module } = await api('PUT', `/api/modules/${id}/visibility`, { visibility });
         store.set({ visibility: module.visibility });
@@ -418,7 +397,7 @@ function build(root, loaded) {
         const m = get().module;
         const ok = await confirmDialog({
           title: `Delete “${m.name || 'Untitled module'}”?`,
-          text: `The module and its ${countText(m.rectangles.length, 'rectangle', 'rectangles')} are deleted permanently.`,
+          text: `The module and its ${countText(m.plates.length, 'plate', 'plates')} are deleted permanently.`,
         });
         if (!ok) return false;
         autosave.stop();
@@ -454,16 +433,16 @@ function build(root, loaded) {
     if (typing || mod || e.altKey) return;
     const s = get();
     if (e.key === 'Escape') {
-      if (s.pendingCorner || s.activeCorner) store.set({ pendingCorner: null, activeCorner: null });
+      if (s.drawing) setDrawing(false);
       else store.set({ selectedId: null });
       return;
     }
-    if (!s.selectedId || s.mode !== 'select') return;
-    const r = findRect(s.module, s.selectedId);
+    if (!s.selectedId || s.drawing) return;
+    const r = findPlate(s.module, s.selectedId);
     const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (step && r && !e.target.closest?.('button')) {
       e.preventDefault();
-      commit(moveRectTo(s.module, r.id, r.x + step[0], r.y + step[1]));
+      commit(movePlateTo(s.module, r.id, r.x + step[0], r.y + step[1]));
     } else if (e.key === 'Delete' || (e.key === 'Backspace' && !e.target.closest?.('button'))) {
       e.preventDefault();
       actions.remove(s.selectedId);

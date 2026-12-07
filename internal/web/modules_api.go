@@ -36,7 +36,7 @@ func (a *api) myModules(w http.ResponseWriter, r *http.Request) {
 	out := make([]any, 0, len(list))
 	for _, m := range list {
 		if m.Visibility == "admin-hidden" {
-			// A locked stub: no rectangles, can't be opened (rule 46).
+			// A locked stub: no plates, can't be opened (rule 46).
 			out = append(out, map[string]any{"id": m.ID, "name": m.Name, "visibility": m.Visibility, "reason": ""})
 			continue
 		}
@@ -73,13 +73,13 @@ func (a *api) createModule(w http.ResponseWriter, r *http.Request) {
 func (a *api) saveModule(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
 	var in struct {
-		Name          string        `json:"name"`
-		Width         int           `json:"width"`
-		Height        int           `json:"height"`
-		Description   string        `json:"description"`
-		ProjectURL    string        `json:"projectUrl"`
-		Rectangles    []domain.Rect `json:"rectangles"`
-		BaseUpdatedAt time.Time     `json:"baseUpdatedAt"`
+		Name          string         `json:"name"`
+		Width         int            `json:"width"`
+		Height        int            `json:"height"`
+		Description   string         `json:"description"`
+		ProjectURL    string         `json:"projectUrl"`
+		Plates        []domain.Plate `json:"plates"`
+		BaseUpdatedAt time.Time      `json:"baseUpdatedAt"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
@@ -90,16 +90,16 @@ func (a *api) saveModule(w http.ResponseWriter, r *http.Request) {
 		Height:        in.Height,
 		Description:   domain.NormalizeText(in.Description),
 		ProjectURL:    strings.TrimSpace(in.ProjectURL),
-		Rectangles:    in.Rectangles,
+		Plates:        in.Plates,
 		BaseUpdatedAt: in.BaseUpdatedAt,
 	}
-	if save.Rectangles == nil {
-		save.Rectangles = []domain.Rect{}
+	if save.Plates == nil {
+		save.Plates = []domain.Plate{}
 	}
-	for i := range save.Rectangles {
-		save.Rectangles[i].Note = strings.ReplaceAll(save.Rectangles[i].Note, "\r\n", "\n")
+	for i := range save.Plates {
+		save.Plates[i].Note = strings.ReplaceAll(save.Plates[i].Note, "\r\n", "\n")
 	}
-	if errs := domain.ValidateModule(save.Name, save.Width, save.Height, save.Description, save.ProjectURL, save.Rectangles); len(errs) > 0 {
+	if errs := domain.ValidateModule(save.Name, save.Width, save.Height, save.Description, save.ProjectURL, save.Plates); len(errs) > 0 {
 		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", errs)
 		return
 	}

@@ -27,10 +27,10 @@ export async function copyModuleLink(module) {
 }
 
 export function deleteModuleText(module) {
-  const n = module.rectangles?.length;
+  const n = module.plates?.length;
   return n == null
     ? 'The module is deleted permanently.'
-    : `The module and its ${countText(n, 'rectangle', 'rectangles')} are deleted permanently.`;
+    : `The module and its ${countText(n, 'plate', 'plates')} are deleted permanently.`;
 }
 
 function renameDialog(module) {
@@ -110,7 +110,7 @@ export function mount(root) {
 
   function moduleRow(m) {
     if (m.visibility === 'admin-hidden') return lockedRow(m);
-    const empty = m.rectangles.length === 0;
+    const empty = m.plates.length === 0;
     const id = encodeURIComponent(m.id);
     const menu = menuButton({
       label: `More actions for ${m.name}`,
@@ -140,7 +140,7 @@ export function mount(root) {
         thumbnail(m),
         h('span', { class: 'row-text' },
           h('span', { class: 'row-title' }, m.name),
-          h('span', { class: 'row-meta' }, `${sizeText(m)} · ${countText(m.rectangles.length, 'rectangle', 'rectangles')}`),
+          h('span', { class: 'row-meta' }, `${sizeText(m)} · ${countText(m.plates.length, 'plate', 'plates')}`),
           h('span', { class: 'row-meta' }, visibilityBadge(m.visibility)),
         ),
       ),

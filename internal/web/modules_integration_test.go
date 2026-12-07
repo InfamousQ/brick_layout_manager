@@ -10,11 +10,11 @@ func (r result) module() map[string]any {
 }
 
 // saveBody is a whole-module save as the editor sends it.
-func saveBody(m map[string]any, rects []map[string]any) map[string]any {
+func saveBody(m map[string]any, plates []map[string]any) map[string]any {
 	return map[string]any{
 		"name": m["name"], "width": m["width"], "height": m["height"],
 		"description": m["description"], "projectUrl": m["projectUrl"],
-		"rectangles": rects, "baseUpdatedAt": m["updatedAt"],
+		"plates": plates, "baseUpdatedAt": m["updatedAt"],
 	}
 }
 
@@ -36,7 +36,7 @@ func TestModuleLifecycle(t *testing.T) {
 	}
 	m := r.module()
 	id := m["id"].(string)
-	if m["name"] != "Untitled module" || m["visibility"] != "hidden" || len(m["rectangles"].([]any)) != 0 {
+	if m["name"] != "Untitled module" || m["visibility"] != "hidden" || len(m["plates"].([]any)) != 0 {
 		t.Fatalf("new module = %v", m)
 	}
 	if r := e.call(t, owner, "POST", "/api/modules", map[string]any{"name": "x", "width": 0, "height": 129}); r.status != 400 || r.fieldError("width") == "" || r.fieldError("height") == "" {
@@ -48,12 +48,12 @@ func TestModuleLifecycle(t *testing.T) {
 		t.Errorf("publish empty: %d %v", r.status, r.body)
 	}
 
-	// Save rectangles with a note.
-	rects := []map[string]any{
+	// Save plates with a note.
+	plates := []map[string]any{
 		{"x": 1, "y": 1, "width": 32, "height": 16, "colour": "dark-green"},
 		{"x": 3, "y": 3, "width": 4, "height": 4, "colour": "bright-red", "note": "Shed"},
 	}
-	body := saveBody(m, rects)
+	body := saveBody(m, plates)
 	body["name"] = "Park"
 	r = e.call(t, owner, "PUT", "/api/modules/"+id, body)
 	if r.status != 200 || r.module()["name"] != "Park" || r.body["madeHidden"] != false {
@@ -68,10 +68,10 @@ func TestModuleLifecycle(t *testing.T) {
 	if r := e.call(t, owner, "PUT", "/api/modules/"+id, saveBody(m, nil)); r.status != 409 || r.errorKind() != "conflict" {
 		t.Fatalf("stale save: %d %v", r.status, r.body)
 	}
-	// A rectangle outside the module is refused.
+	// A plate outside the module is refused.
 	bad := saveBody(saved, []map[string]any{{"x": 30, "y": 1, "width": 4, "height": 1, "colour": "white"}})
-	if r := e.call(t, owner, "PUT", "/api/modules/"+id, bad); r.status != 400 || r.fieldError("rectangles") == "" {
-		t.Errorf("rectangle outside: %d %v", r.status, r.body)
+	if r := e.call(t, owner, "PUT", "/api/modules/"+id, bad); r.status != 400 || r.fieldError("plates") == "" {
+		t.Errorf("plate outside: %d %v", r.status, r.body)
 	}
 
 	// Others: the hidden module is "not found" for reading and changing (rule 49).
@@ -86,7 +86,7 @@ func TestModuleLifecycle(t *testing.T) {
 		var b any
 		switch c.method {
 		case "PUT":
-			b = saveBody(saved, rects)
+			b = saveBody(saved, plates)
 		case "PATCH":
 			b = map[string]string{"name": "Mine now"}
 		}
@@ -95,7 +95,7 @@ func TestModuleLifecycle(t *testing.T) {
 		}
 	}
 
-	// Publish; then removing the last rectangle hides it again (rule 64).
+	// Publish; then removing the last plate hides it again (rule 64).
 	if r := e.call(t, owner, "PUT", "/api/modules/"+id+"/visibility", map[string]string{"visibility": "public"}); r.status != 200 || r.module()["visibility"] != "public" {
 		t.Fatalf("publish: %d %v", r.status, r.body)
 	} else if r.module()["updatedAt"] != saved["updatedAt"] {
@@ -103,7 +103,7 @@ func TestModuleLifecycle(t *testing.T) {
 	}
 	if r := e.call(t, other, "GET", "/api/modules/"+id, nil); r.status != 200 {
 		t.Errorf("other can't read the public module: %d", r.status)
-	} else if note := r.module()["rectangles"].([]any)[1].(map[string]any)["note"]; note != nil {
+	} else if note := r.module()["plates"].([]any)[1].(map[string]any)["note"]; note != nil {
 		t.Errorf("note sent to someone else: %v", note)
 	}
 	r = e.call(t, owner, "PUT", "/api/modules/"+id, saveBody(saved, []map[string]any{}))
@@ -117,7 +117,7 @@ func TestModuleLifecycle(t *testing.T) {
 		t.Fatalf("rename: %d %v", r.status, r.body)
 	}
 	// Renaming is an edit: an editor still on the old version gets a conflict.
-	if r := e.call(t, owner, "PUT", "/api/modules/"+id, saveBody(saved, rects)); r.status != 409 {
+	if r := e.call(t, owner, "PUT", "/api/modules/"+id, saveBody(saved, plates)); r.status != 409 {
 		t.Errorf("save after rename elsewhere: %d", r.status)
 	}
 	r = e.call(t, owner, "POST", "/api/modules/"+id+"/duplicate", nil)
@@ -160,7 +160,7 @@ func TestModuleLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	r = e.call(t, owner, "GET", "/api/modules?visibility=admin-hidden", nil)
-	if list := r.body["modules"].([]any); len(list) != 1 || list[0].(map[string]any)["rectangles"] != nil {
+	if list := r.body["modules"].([]any); len(list) != 1 || list[0].(map[string]any)["plates"] != nil {
 		t.Errorf("locked stub: %v", list)
 	}
 	if r := e.call(t, owner, "PUT", "/api/modules/"+copyID+"/visibility", map[string]string{"visibility": "hidden"}); r.status != 403 {

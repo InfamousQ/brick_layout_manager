@@ -47,7 +47,7 @@ function swatch(key, selected, onPick, id) {
   return b;
 }
 
-// title: e.g. "Colour" or "Colour for new rectangles". idPrefix keeps focus
+// title: e.g. "Colour" or "Colour for new plates". idPrefix keeps focus
 // on the same swatch when the editor rebuilds the picker.
 export function colourPicker({ title, value, onPick, idPrefix }) {
   const c = colourOf(value);

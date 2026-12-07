@@ -17,7 +17,7 @@ import (
 var (
 	ErrConflict    = errors.New("module changed elsewhere")
 	ErrAdminHidden = errors.New("module hidden by an admin")
-	ErrEmptyModule = errors.New("module has no rectangles")
+	ErrEmptyModule = errors.New("module has no plates")
 )
 
 // nextUpdatedAt makes sure every change gives the module a new updated_at,
@@ -84,13 +84,13 @@ func (s *Store) CreateModule(ctx context.Context, id, ownerID, name string, widt
 type ModuleSave struct {
 	Name, Description, ProjectURL string
 	Width, Height                 int
-	Rectangles                    []Rect
+	Plates                        []Plate
 	BaseUpdatedAt                 time.Time
 }
 
 // SaveModule replaces a module's content. It is refused with ErrConflict when
 // the module changed since BaseUpdatedAt (rule 59). Removing the last
-// rectangle of a public module makes it Hidden (rule 64); madeHidden says so.
+// plate of a public module makes it Hidden (rule 64); madeHidden says so.
 // Edits are logged at most once per 15 minutes per module (rule 67).
 func (s *Store) SaveModule(ctx context.Context, userID, id string, in ModuleSave) (m Module, madeHidden bool, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -102,18 +102,18 @@ func (s *Store) SaveModule(ctx context.Context, userID, id string, in ModuleSave
 			return ErrConflict
 		}
 		visibility := cur.visibility
-		if visibility == "public" && len(in.Rectangles) == 0 {
+		if visibility == "public" && len(in.Plates) == 0 {
 			visibility, madeHidden = "hidden", true
 		}
-		rects, err := json.Marshal(in.Rectangles)
+		plates, err := json.Marshal(in.Plates)
 		if err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE modules m SET name = $2, width = $3, height = $4, description = $5, project_url = $6,
-			       rectangles = $7, visibility = $8, updated_at = `+nextUpdatedAt+`
+			       plates = $7, visibility = $8, updated_at = `+nextUpdatedAt+`
 			WHERE m.id = $1`,
-			id, in.Name, in.Width, in.Height, in.Description, in.ProjectURL, rects, visibility); err != nil {
+			id, in.Name, in.Width, in.Height, in.Description, in.ProjectURL, plates, visibility); err != nil {
 			return err
 		}
 		if in.Name != cur.name {
@@ -122,7 +122,7 @@ func (s *Store) SaveModule(ctx context.Context, userID, id string, in ModuleSave
 			}
 		}
 		if madeHidden {
-			if err := logModule(ctx, tx, userID, "hidden", id, in.Name, "The last rectangle was deleted"); err != nil {
+			if err := logModule(ctx, tx, userID, "hidden", id, in.Name, "The last plate was deleted"); err != nil {
 				return err
 			}
 		}
@@ -152,7 +152,7 @@ func (s *Store) SetVisibility(ctx context.Context, userID, id, visibility string
 		if err != nil {
 			return err
 		}
-		if visibility == "public" && cur.rectCount == 0 {
+		if visibility == "public" && cur.plateCount == 0 {
 			return ErrEmptyModule
 		}
 		if visibility != cur.visibility {
@@ -204,8 +204,8 @@ func (s *Store) DuplicateModule(ctx context.Context, userID, id, newID string) (
 		}
 		name := copyName(cur.name)
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO modules (id, owner_id, name, width, height, visibility, description, project_url, rectangles)
-			SELECT $2, owner_id, $3, width, height, 'hidden', description, project_url, rectangles
+			INSERT INTO modules (id, owner_id, name, width, height, visibility, description, project_url, plates)
+			SELECT $2, owner_id, $3, width, height, 'hidden', description, project_url, plates
 			FROM modules WHERE id = $1`, id, newID, name); err != nil {
 			return err
 		}
@@ -280,7 +280,7 @@ func (s *Store) ModuleHistory(ctx context.Context, moduleID string) ([]HistoryEn
 type lockedModule struct {
 	name, visibility string
 	updatedAt        time.Time
-	rectCount        int
+	plateCount       int
 }
 
 // ownModuleForUpdate locks the user's own module for a change. Someone else's
@@ -289,9 +289,9 @@ func ownModuleForUpdate(ctx context.Context, tx pgx.Tx, userID, id string) (lock
 	var l lockedModule
 	var owner string
 	err := tx.QueryRow(ctx, `
-		SELECT owner_id, name, visibility, updated_at, jsonb_array_length(rectangles)
+		SELECT owner_id, name, visibility, updated_at, jsonb_array_length(plates)
 		FROM modules WHERE id = $1 FOR UPDATE`, id,
-	).Scan(&owner, &l.name, &l.visibility, &l.updatedAt, &l.rectCount)
+	).Scan(&owner, &l.name, &l.visibility, &l.updatedAt, &l.plateCount)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows) || (err == nil && owner != userID):
 		return l, ErrNotFound

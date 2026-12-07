@@ -7,7 +7,7 @@
   --c-page: #f6f5f2;
   --c-surface: #ffffff;
   --c-surface-muted: #f1f2f4;   /* hover, stepper buttons */
-  --c-segment: #e6e7ea;          /* segmented control track */
+  --c-segment: #e6e7ea;          /* locked avatars and thumbnails */
   --c-thumb: #ecedef;            /* behind module thumbnails */
 
   /* Text */
@@ -24,7 +24,7 @@
   --c-accent: #1d5fd1;
   --c-accent-hover: #164aa6;
   --c-accent-soft: #e8eef9;
-  --c-select: #e8740c;           /* selected rectangle, active handle, first corner */
+  --c-select: #e8740c;           /* selected plate, active handle, first corner */
   --c-select-soft: #fdebdc;
   --c-row-selected: #eef3fd;
   --c-row-selected-line: #9db8ec;

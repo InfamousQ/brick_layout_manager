@@ -8,12 +8,13 @@
 //   onDragMove(info), onDragEnd(info)
 // info is { stud, nearest, handle }: the stud under the pointer (null outside
 // the module), the nearest stud inside it, and the corner handle of the
-// selected rectangle under the pointer, if any.
+// selected plate under the pointer, if any.
 
 import { h } from '../../core/dom.js';
 import { colourHex, EMPTY_HEX } from '../../model/colours.js';
 import { clampPan, cornerPoints, fitView, nearestStud, rulerStep, studAt, zoomAt } from '../../model/geometry.js';
-import { findRect, rectFromCorners } from '../../model/module.js';
+import { findPlate, plateFromCorners } from '../../model/module.js';
+import { drawPlates } from '../../render/plates.js';
 import { drawStuds } from '../../render/studs.js';
 import { icon } from '../../ui/icons.js';
 
@@ -45,8 +46,6 @@ export function createGrid({ getState, onTap, onDragStart, onDragMove, onDragEnd
   let fitted = true;          // follow the container size until the user zooms or pans
   let lastDims = '';
   let hover = null;           // mouse position as info, for the drawing preview
-  let bitmap = null;
-  let bitmapKey = null;
   let frame = 0;
   let spaceDown = false;
 
@@ -103,24 +102,6 @@ export function createGrid({ getState, onTap, onDragStart, onDragMove, onDragEnd
     if (!frame) frame = requestAnimationFrame(draw);
   }
 
-  // The module at one pixel per stud, rebuilt only when its rectangles change.
-  function moduleBitmap(m) {
-    const key = m.rectangles;
-    if (bitmap && bitmapKey === key && bitmap.width === m.width && bitmap.height === m.height) return bitmap;
-    bitmap = document.createElement('canvas');
-    bitmap.width = m.width;
-    bitmap.height = m.height;
-    const ctx = bitmap.getContext('2d');
-    ctx.fillStyle = EMPTY_HEX;
-    ctx.fillRect(0, 0, m.width, m.height);
-    for (const r of m.rectangles) {
-      ctx.fillStyle = colourHex(r.colour);
-      ctx.fillRect(r.x - 1, r.y - 1, r.width, r.height);
-    }
-    bitmapKey = key;
-    return bitmap;
-  }
-
   function draw() {
     frame = 0;
     if (!size.w || !size.h) return;
@@ -143,16 +124,19 @@ export function createGrid({ getState, onTap, onDragStart, onDragMove, onDragEnd
     const { scale: sc, ox, oy } = view;
     const W = m.width * sc;
     const H = m.height * sc;
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(moduleBitmap(m), ox, oy, W, H);
+    // The black module, then the plates with their edges (ui/01), at the
+    // current zoom so the edges stay sharp. Off-screen plates are skipped.
+    const clip = { x: 0, y: 0, w: size.w, h: size.h };
+    ctx.fillStyle = EMPTY_HEX;
+    ctx.fillRect(ox, oy, W, H);
+    drawPlates(ctx, m.plates, { ox, oy, scale: sc, dpr, clip });
 
-    const sel = s.mode === 'select' && s.selectedId ? findRect(m, s.selectedId) : null;
+    const sel = !s.drawing && s.selectedId ? findPlate(m, s.selectedId) : null;
     if (sel) {
-      // Other rectangles are slightly faded (ui/01).
+      // Other plates are slightly faded (ui/01).
       ctx.fillStyle = 'rgba(27, 42, 52, 0.5)';
       ctx.fillRect(ox, oy, W, H);
-      ctx.fillStyle = colourHex(sel.colour);
-      ctx.fillRect(ox + (sel.x - 1) * sc, oy + (sel.y - 1) * sc, sel.width * sc, sel.height * sc);
+      drawPlates(ctx, [sel], { ox, oy, scale: sc, dpr });
     }
 
     // Visible studs only.
@@ -188,7 +172,7 @@ export function createGrid({ getState, onTap, onDragStart, onDragMove, onDragEnd
     if (sel) {
       const l = ox + (sel.x - 1) * sc;
       const t = oy + (sel.y - 1) * sc;
-      ring(ctx, l, t, sel.width * sc, sel.height * sc, s.activeCorner === 'move');
+      ring(ctx, l, t, sel.width * sc, sel.height * sc);
       const pts = cornerPoints(view, sel);
       for (const [corner, p] of Object.entries(pts)) {
         const active = s.activeCorner === corner;
@@ -202,11 +186,11 @@ export function createGrid({ getState, onTap, onDragStart, onDragMove, onDragEnd
       }
     }
 
-    if (s.mode === 'draw') {
+    if (s.drawing) {
       const colour = colourHex(s.drawColour);
       if (s.pendingCorner) {
         const end = hover?.nearest ?? s.pendingCorner;
-        const r = rectFromCorners(s.pendingCorner, end);
+        const r = plateFromCorners(s.pendingCorner, end);
         ctx.globalAlpha = 0.75;
         ctx.fillStyle = colour;
         ctx.fillRect(ox + (r.x - 1) * sc, oy + (r.y - 1) * sc, r.width * sc, r.height * sc);
@@ -231,15 +215,12 @@ export function createGrid({ getState, onTap, onDragStart, onDragMove, onDragEnd
   }
 
   // The orange selection outline with a white inner line (Claude Design).
-  // dashed: the whole rectangle is waiting to be placed ("Move on grid").
-  function ring(ctx, x, y, w, h, dashed = false) {
+  function ring(ctx, x, y, w, h) {
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#FFFFFF';
     ctx.strokeRect(x - 1, y - 1, w + 2, h + 2);
     ctx.strokeStyle = SELECT;
-    if (dashed) ctx.setLineDash([6, 4]);
     ctx.strokeRect(x - 3, y - 3, w + 6, h + 6);
-    if (dashed) ctx.setLineDash([]);
   }
 
   function drawRulers(m, sel) {
@@ -257,7 +238,7 @@ export function createGrid({ getState, onTap, onDragStart, onDragMove, onDragEnd
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, horizontal ? len : thick, horizontal ? thick : len);
 
-      // The selected rectangle's start and end (ui/01).
+      // The selected plate's start and end (ui/01).
       if (sel) {
         const a = o + ((horizontal ? sel.x : sel.y) - 1) * view.scale;
         const b = a + (horizontal ? sel.width : sel.height) * view.scale;
@@ -320,7 +301,7 @@ export function createGrid({ getState, onTap, onDragStart, onDragMove, onDragEnd
     const s = getState();
     const m = shown();
     let handle = null;
-    const sel = s.mode === 'select' && s.selectedId ? findRect(m, s.selectedId) : null;
+    const sel = !s.drawing && s.selectedId ? findPlate(m, s.selectedId) : null;
     if (sel) {
       let best = HANDLE_HIT;
       for (const [corner, c] of Object.entries(cornerPoints(view, sel))) {
@@ -371,7 +352,7 @@ export function createGrid({ getState, onTap, onDragStart, onDragMove, onDragEnd
       // Hovering with a mouse: the drawing preview follows it.
       if (e.pointerType === 'mouse') {
         hover = infoAt(p);
-        if (getState().mode === 'draw') redraw();
+        if (getState().drawing) redraw();
       }
       return;
     }
@@ -395,13 +376,16 @@ export function createGrid({ getState, onTap, onDragStart, onDragMove, onDragEnd
     if (gesture === 'tap') {
       const slop = pt.type === 'mouse' ? TAP_SLOP_MOUSE : TAP_SLOP_TOUCH;
       if (Math.hypot(p.x - pt.startX, p.y - pt.startY) > slop) {
-        // Only a mouse (or pen) drags; one finger on a phone just taps (ui/02).
-        if (pt.type !== 'touch' && onDragStart(infoAt({ x: pt.startX, y: pt.startY }))) gesture = 'drag';
+        // A finger drags only a corner handle; elsewhere one finger just taps,
+        // so it can't change a plate by accident (ui/02). A mouse or pen also
+        // drags to draw.
+        const start = infoAt({ x: pt.startX, y: pt.startY });
+        if ((pt.type !== 'touch' || start.handle) && onDragStart(start)) gesture = 'drag';
         else gesture = null;
       }
     }
     if (gesture === 'drag') onDragMove(infoAt(p));
-    else if (e.pointerType === 'mouse' && getState().mode === 'draw') redraw();
+    else if (e.pointerType === 'mouse' && getState().drawing) redraw();
   });
 
   function endPointer(e, cancelled) {

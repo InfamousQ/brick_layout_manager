@@ -430,7 +430,7 @@ func TestGalleryProfilesAndModules(t *testing.T) {
 		t.Fatalf("gallery = %s", got)
 	}
 	if strings.Contains(mustJSON(r.body), `"note"`) {
-		t.Fatal("gallery contains rectangle notes")
+		t.Fatal("gallery contains plate notes")
 	}
 	if r.body["nextOffset"] != nil {
 		t.Errorf("nextOffset = %v", r.body["nextOffset"])

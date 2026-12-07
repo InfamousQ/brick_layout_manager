@@ -34,7 +34,7 @@ export function nearestStud(view, px, py, width, height) {
 // Canvas position of a stud boundary: gx = 0 is the module's left edge.
 export const toPx = (view, gx, gy) => ({ x: view.ox + gx * view.scale, y: view.oy + gy * view.scale });
 
-// The four corner points of a rectangle, for its handles.
+// The four corner points of a plate, for its handles.
 export function cornerPoints(view, r) {
   const l = view.ox + (r.x - 1) * view.scale;
   const t = view.oy + (r.y - 1) * view.scale;

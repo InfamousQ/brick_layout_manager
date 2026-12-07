@@ -119,7 +119,7 @@ func CanView(v Viewer, ownerID, ownerStatus, visibility string) bool {
 	return false
 }
 
-// ShowNotes: rectangle notes go only to the owner, for the editor (rule 4).
+// ShowNotes: plate notes go only to the owner, for the editor (rule 4).
 func ShowNotes(v Viewer, ownerID string) bool {
 	return v.UserID != "" && v.UserID == ownerID
 }

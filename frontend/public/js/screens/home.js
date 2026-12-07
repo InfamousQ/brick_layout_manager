@@ -17,7 +17,7 @@ const RECENT_COUNT = 6;
 // The picture in the introduction: a park with a fountain, drawn like any module.
 const HERO_MODULE = {
   name: 'Park with fountain', width: 32, height: 32,
-  rectangles: [
+  plates: [
     [1, 1, 32, 32, 'bright-green'], [1, 15, 32, 3, 'brick-yellow'], [15, 1, 3, 32, 'brick-yellow'],
     [12, 12, 9, 9, 'medium-stone-grey'], [14, 14, 5, 5, 'medium-azur'], [3, 3, 6, 6, 'earth-green'],
     [24, 24, 6, 6, 'earth-green'], [24, 4, 6, 5, 'light-purple'], [4, 24, 6, 5, 'bright-yellow'],
@@ -28,7 +28,7 @@ function intro() {
   return h('section', { class: 'hero', 'aria-labelledby': 'intro-title' },
     h('div', { class: 'hero-text' },
       h('h1', { id: 'intro-title' }, 'Design LEGO layout modules on a stud grid'),
-      h('p', {}, 'Draw your modules with coloured rectangles, share them in the gallery, and see what other builders have made. Anyone can browse modules',
+      h('p', {}, 'Draw your modules with coloured plates, share them in the gallery, and see what other builders have made. Anyone can browse modules',
         siteSettings.signUpOpen ? ' – sign up to make your own.' : '. New accounts are closed for now.'),
       h('div', { class: 'actions' },
         siteSettings.signUpOpen ? h('a', { href: '/sign-up', class: 'btn btn-lg' }, 'Create an account') : null,
