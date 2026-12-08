@@ -187,14 +187,6 @@ export function resize(module, width, height) {
   return { ...module, width, height, plates };
 }
 
-// "2 plates will be trimmed, 1 removed" (ui/02), or '' when nothing changes.
-export function describeResize({ trimmed, removed }) {
-  const parts = [];
-  if (trimmed) parts.push(`${trimmed} ${trimmed === 1 ? 'plate' : 'plates'} will be trimmed`);
-  if (removed) parts.push(trimmed ? `${removed} removed` : `${removed} ${removed === 1 ? 'plate' : 'plates'} will be removed`);
-  return parts.join(', ');
-}
-
 // The topmost plate covering a stud (US-3.4), or null.
 export function topPlateAt(module, x, y) {
   for (let i = module.plates.length - 1; i >= 0; i--) {
@@ -203,6 +195,3 @@ export function topPlateAt(module, x, y) {
   }
   return null;
 }
-
-// "8×6 at 5,3" – width×height at X,Y (ui/02).
-export const plateSummary = (r) => `${r.width}×${r.height} at ${r.x},${r.y}${r.studs === false ? ' · no studs' : ''}`;

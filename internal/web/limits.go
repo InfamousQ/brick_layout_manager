@@ -221,13 +221,15 @@ func (lm *limiter) cleanUp(ctx context.Context) {
 func writeTooMany(w http.ResponseWriter, e tooMany) {
 	secs := max(1, int(e.RetryAfter.Seconds()+0.5))
 	w.Header().Set("Retry-After", strconv.Itoa(secs))
-	msg := "Too many attempts. Please try again in a few minutes."
+	// The frontend words it from the minutes: 0 for "later" (over an hour),
+	// 1 for "in a few minutes".
+	mins, msg := 1, "Too many attempts. Please try again in a few minutes."
 	if e.RetryAfter > time.Hour {
-		msg = "Too many attempts. Please try again later."
-	} else if mins := (secs + 59) / 60; mins > 1 {
-		msg = fmt.Sprintf("Too many attempts. Please try again in %d minutes.", mins)
+		mins, msg = 0, "Too many attempts. Please try again later."
+	} else if m := (secs + 59) / 60; m > 1 {
+		mins, msg = m, fmt.Sprintf("Too many attempts. Please try again in %d minutes.", m)
 	}
-	writeError(w, http.StatusTooManyRequests, "too_many_attempts", msg)
+	writeErrorCode(w, http.StatusTooManyRequests, "too_many_attempts", "too_many_attempts", msg, map[string]int{"minutes": mins})
 }
 
 // --- Password hashing slots ---------------------------------------------------------

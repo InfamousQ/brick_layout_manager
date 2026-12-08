@@ -7,10 +7,10 @@
 
 import { api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { describeResize, resizeEffect } from '../../model/module.js';
+import { formatNumber, t, timeAgo } from '../../core/i18n.js';
+import { resizeEffect } from '../../model/module.js';
 import { dialogId, openDialog } from '../../ui/dialog.js';
 import { icon } from '../../ui/icons.js';
-import { countText, timeAgo } from '../../ui/module-card.js';
 import { stepper } from '../../ui/stepper.js';
 
 const DESCRIPTION_MAX = 2000;
@@ -25,15 +25,24 @@ function validUrl(v) {
   }
 }
 
-const ACTIONS = {
-  created: 'Created',
-  edited: 'Edited',
-  renamed: 'Renamed',
-  published: 'Made public',
-  hidden: 'Hidden',
-  duplicated: 'Created as a copy',
-  deleted: 'Deleted',
-};
+const ACTIONS = ['created', 'edited', 'renamed', 'published', 'hidden', 'duplicated', 'deleted'];
+
+// The server stores an entry's details in English (activity log, rule 66);
+// the known ones are shown in the member's language, others as stored.
+function historyDetails(text) {
+  const name = /^(Was|Copy of) “(.*)”$/s.exec(text);
+  if (name) return t(name[1] === 'Was' ? 'history.was' : 'history.copyOf', { name: name[2] });
+  return text === 'The last plate was deleted' ? t('history.lastPlateDeleted') : text;
+}
+
+// "2 plates will be trimmed. 1 plate will be removed." (ui/02), or '' when
+// nothing changes.
+function describeResize({ trimmed, removed }) {
+  return [
+    trimmed ? t('details.resizeTrimmed', { count: trimmed }) : '',
+    removed ? t('details.resizeRemoved', { count: removed }) : '',
+  ].filter(Boolean).join(' ');
+}
 
 // ctx: getState(), setDetails(changes), resize(w, h), setVisibility(v) → Promise,
 // copyLink(), deleteModule()
@@ -45,8 +54,8 @@ export function openDetailsSheet(ctx) {
 
   // Name
   const nameId = dialogId('module-name');
-  const name = h('input', { id: nameId, class: 'input', type: 'text', value: m.name, maxlength: 100, placeholder: 'Untitled module' });
-  name.addEventListener('change', () => ctx.setDetails({ name: name.value.trim().replace(/\s+/g, ' ') || 'Untitled module' }));
+  const name = h('input', { id: nameId, class: 'input', type: 'text', value: m.name, maxlength: 100, placeholder: t('common.untitledModule') });
+  name.addEventListener('change', () => ctx.setDetails({ name: name.value.trim().replace(/\s+/g, ' ') || t('common.untitledModule') }));
 
   // Visibility (rules 43–45, 64)
   const switchBtn = h('button', { type: 'button', role: 'switch', class: 'switch', 'aria-labelledby': `${titleId}-vis` });
@@ -58,11 +67,7 @@ export function openDetailsSheet(ctx) {
     const empty = st.module.plates.length === 0;
     switchBtn.setAttribute('aria-checked', isPublic ? 'true' : 'false');
     switchBtn.disabled = !isPublic && empty;
-    visText.textContent = isPublic
-      ? 'Public: anyone can open it, and it is listed in the gallery.'
-      : empty
-        ? 'Hidden. Draw something first: an empty module can’t be public.'
-        : 'Hidden: only you (and admins) can open it.';
+    visText.textContent = t(isPublic ? 'details.publicText' : empty ? 'details.hiddenEmpty' : 'details.hiddenText');
   }
   switchBtn.addEventListener('click', async () => {
     visError.hidden = true;
@@ -84,7 +89,7 @@ export function openDetailsSheet(ctx) {
   function showBase() {
     const on = ctx.getState().module.baseStuds !== false;
     baseSwitch.setAttribute('aria-checked', on ? 'true' : 'false');
-    baseText.textContent = on ? 'The black area no plate covers has studs.' : 'The black area no plate covers is smooth.';
+    baseText.textContent = on ? t('details.baseStudsOn') : t('details.baseStudsOff');
   }
   baseSwitch.addEventListener('click', () => {
     ctx.setDetails({ baseStuds: ctx.getState().module.baseStuds === false });
@@ -94,12 +99,12 @@ export function openDetailsSheet(ctx) {
 
   // Description and Project URL (rules 52–54)
   const descId = dialogId('module-desc');
-  const desc = h('textarea', { id: descId, rows: 4, value: m.description ?? '', placeholder: 'What is this module? Plain text; line breaks are kept.' });
+  const desc = h('textarea', { id: descId, rows: 4, value: m.description ?? '', placeholder: t('details.descriptionPlaceholder') });
   const counter = h('p', { class: 'counter', 'aria-live': 'polite' });
   const updateCounter = () => {
     const n = desc.value.length;
     counter.hidden = n < DESCRIPTION_MAX - 200;
-    counter.textContent = `${n} / ${DESCRIPTION_MAX}`;
+    counter.textContent = `${formatNumber(n)} / ${formatNumber(DESCRIPTION_MAX)}`;
     counter.classList.toggle('over', n > DESCRIPTION_MAX);
   };
   desc.addEventListener('input', updateCounter);
@@ -115,7 +120,7 @@ export function openDetailsSheet(ctx) {
     const v = url.value.trim();
     const ok = v === '' || validUrl(v);
     urlError.hidden = ok;
-    urlError.textContent = ok ? '' : 'Enter a full address starting with http:// or https://.';
+    urlError.textContent = ok ? '' : t('field.url_invalid');
     if (ok) {
       url.removeAttribute('aria-invalid');
       url.removeAttribute('aria-describedby');
@@ -130,7 +135,7 @@ export function openDetailsSheet(ctx) {
   const warning = h('div', { class: 'notice', role: 'status', hidden: true }, icon('warning'), h('span'));
   const sizeSteppers = ['width', 'height'].map((key) => {
     const st = stepper({
-      id: dialogId(`module-${key}`), label: key === 'width' ? 'Width' : 'Height', value: draft[key], min: 1, max: 128,
+      id: dialogId(`module-${key}`), label: key === 'width' ? t('common.width') : t('common.height'), value: draft[key], min: 1, max: 128,
       onChange: (v) => {
         draft[key] = v;
         st.set({ value: v });
@@ -142,56 +147,57 @@ export function openDetailsSheet(ctx) {
   function showWarning() {
     const text = describeResize(resizeEffect(ctx.getState().module, draft.width, draft.height));
     warning.hidden = !text;
-    warning.lastChild.textContent = text ? `${text[0].toUpperCase()}${text.slice(1)}. Done applies the new size; you can undo it.` : '';
+    warning.lastChild.textContent = text ? `${text} ${t('details.resizeDone')}` : '';
   }
 
   // History (US-2.7)
-  const historyList = h('ul', { class: 'history' }, h('li', { class: 'muted' }, 'Loading…'));
+  const historyList = h('ul', { class: 'history' }, h('li', { class: 'muted' }, t('common.loading')));
   api('GET', `/api/modules/${encodeURIComponent(m.id)}/history`)
     .then(({ entries }) => {
       historyList.replaceChildren(...entries.map((e) => h('li', {},
-        h('span', { class: 'history-what' }, ACTIONS[e.action] ?? e.action, e.details ? ` – ${e.details}` : ''),
-        h('span', { class: 'history-when' }, `${timeAgo(e.at)} · ${e.who?.displayName ?? 'Deleted member'}`),
+        h('span', { class: 'history-what' },
+          ACTIONS.includes(e.action) ? t(`history.${e.action}`) : e.action, e.details ? ` – ${historyDetails(e.details)}` : ''),
+        h('span', { class: 'history-when' }, `${timeAgo(e.at)} · ${e.who?.displayName ?? t('details.deletedMember')}`),
       )));
-      if (!entries.length) historyList.replaceChildren(h('li', { class: 'muted' }, 'Nothing yet.'));
+      if (!entries.length) historyList.replaceChildren(h('li', { class: 'muted' }, t('details.historyEmpty')));
     })
-    .catch(() => historyList.replaceChildren(h('li', { class: 'muted' }, 'The history couldn’t be loaded.')));
+    .catch(() => historyList.replaceChildren(h('li', { class: 'muted' }, t('details.historyFailed'))));
 
-  const done = h('button', { type: 'button', class: 'btn' }, 'Done');
-  const copy = h('button', { type: 'button', class: 'btn btn-secondary' }, icon('link'), 'Copy link');
-  const del = h('button', { type: 'button', class: 'btn btn-danger-soft btn-lg btn-block' }, icon('trash'), 'Delete module');
+  const done = h('button', { type: 'button', class: 'btn' }, t('common.done'));
+  const copy = h('button', { type: 'button', class: 'btn btn-secondary' }, icon('link'), t('common.copyLink'));
+  const del = h('button', { type: 'button', class: 'btn btn-danger-soft btn-lg btn-block' }, icon('trash'), t('details.deleteModule'));
 
   const d = openDialog(
     h('div', { class: 'sheet-body' },
       h('div', { class: 'sheet-grip', 'aria-hidden': 'true' }),
-      h('div', { class: 'sheet-head' }, h('h2', { id: titleId }, 'Module details'), done),
-      h('div', { class: 'field' }, h('label', { for: nameId }, 'Name'), name),
+      h('div', { class: 'sheet-head' }, h('h2', { id: titleId }, t('details.title')), done),
+      h('div', { class: 'field' }, h('label', { for: nameId }, t('common.name')), name),
       h('div', { class: 'field' },
         h('div', { class: 'switch-row' },
-          h('span', { class: 'switch-text' }, h('span', { class: 'field-label', id: `${titleId}-vis` }, 'Public'), visText),
+          h('span', { class: 'switch-text' }, h('span', { class: 'field-label', id: `${titleId}-vis` }, t('details.public')), visText),
           switchBtn,
         ),
         visError,
       ),
       h('div', { class: 'field' },
-        h('label', { for: descId }, 'Description ', h('span', { class: 'quiet' }, '(shown with the module)')),
+        h('label', { for: descId }, `${t('details.description')} `, h('span', { class: 'quiet' }, t('details.descriptionNote'))),
         desc, counter,
       ),
       h('div', { class: 'field' },
-        h('label', { for: urlId }, 'Project URL ', h('span', { class: 'quiet' }, '(e.g. photos elsewhere)')),
+        h('label', { for: urlId }, `${t('details.projectUrl')} `, h('span', { class: 'quiet' }, t('details.projectUrlNote'))),
         url, urlError,
       ),
       h('div', { class: 'field' },
-        h('span', { class: 'field-label' }, 'Module size (studs)'),
+        h('span', { class: 'field-label' }, t('details.size')),
         h('div', { class: 'stepper-grid' }, sizeSteppers.map((st) => st.el)),
         warning,
       ),
       h('div', { class: 'field switch-row' },
-        h('span', { class: 'switch-text' }, h('span', { class: 'field-label', id: baseLabel }, 'Base has studs'), baseText),
+        h('span', { class: 'switch-text' }, h('span', { class: 'field-label', id: baseLabel }, t('details.baseStuds')), baseText),
         baseSwitch,
       ),
-      h('p', { class: 'muted' }, `${countText(m.plates.length, 'plate', 'plates')} · uncovered area is black`),
-      h('div', { class: 'sheet-section' }, h('h3', { class: 'field-label' }, 'History'), historyList),
+      h('p', { class: 'muted' }, t('details.platesUncovered', { plates: t('count.plates', { count: m.plates.length }) })),
+      h('div', { class: 'sheet-section' }, h('h3', { class: 'field-label' }, t('details.history')), historyList),
       h('div', { class: 'sheet-section' }, h('div', { class: 'actions' }, copy)),
       h('div', { class: 'sheet-section' }, del),
     ),

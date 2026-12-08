@@ -66,7 +66,7 @@ func NewHandler(cfg Config) http.Handler {
 	// pages (Origin / Sec-Fetch-Site), which replaces CSRF tokens (tech/01).
 	cop := http.NewCrossOriginProtection()
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusForbidden, "not_allowed", "The request didn't come from the tool's own pages.")
+		writeErrorCode(w, http.StatusForbidden, "not_allowed", "cross_site", "The request didn't come from the tool's own pages.", nil)
 	}))
 
 	r := chi.NewRouter()
@@ -82,10 +82,10 @@ func NewHandler(cfg Config) http.Handler {
 	r.Route("/api", func(r chi.Router) {
 		r.Use(noStore)
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
-			writeError(w, http.StatusNotFound, "not_found", "No such API endpoint.")
+			writeErrorCode(w, http.StatusNotFound, "not_found", "no_endpoint", "No such API endpoint.", nil)
 		})
 		r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
-			writeError(w, http.StatusMethodNotAllowed, "not_allowed", "Method not allowed.")
+			writeErrorCode(w, http.StatusMethodNotAllowed, "not_allowed", "method_not_allowed", "Method not allowed.", nil)
 		})
 		// The health check skips the session lookup, so it answers even with a stale cookie.
 		r.Get("/health", healthHandler(cfg))
@@ -134,10 +134,22 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v) // the body is dropped automatically for HEAD
 }
 
-// writeError uses tech/03's single error shape: a machine-readable kind and a
-// human-readable message.
+// writeError uses tech/03's single error shape: a machine-readable kind, a
+// code the frontend shows in the member's language (the kind itself, or a
+// more exact one from writeErrorCode) and an English message for logs and
+// other API callers.
 func writeError(w http.ResponseWriter, status int, kind, message string) {
-	writeJSON(w, status, map[string]any{"error": map[string]string{"kind": kind, "message": message}})
+	writeErrorCode(w, status, kind, kind, message, nil)
+}
+
+// writeErrorCode is writeError with a code more exact than the kind (such as
+// module_not_found) and the values the frontend fills into its text.
+func writeErrorCode(w http.ResponseWriter, status int, kind, code, message string, params map[string]int) {
+	e := map[string]any{"kind": kind, "code": code, "message": message}
+	if params != nil {
+		e["params"] = params
+	}
+	writeJSON(w, status, map[string]any{"error": e})
 }
 
 // --- Static frontend ---------------------------------------------------------
@@ -151,7 +163,7 @@ func staticHandler(dir string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
-			writeError(w, http.StatusMethodNotAllowed, "not_allowed", "Method not allowed.")
+			writeErrorCode(w, http.StatusMethodNotAllowed, "not_allowed", "method_not_allowed", "Method not allowed.", nil)
 			return
 		}
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")

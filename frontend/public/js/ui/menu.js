@@ -5,7 +5,9 @@
 import { h } from '../core/dom.js';
 import { icon } from './icons.js';
 
-// items: [{ label, icon, onSelect, danger, disabled, hint, href }] or 'separator'.
+// items: [{ label, icon, onSelect, danger, disabled, hint, href, checked, lang }]
+// or 'separator'. An item with checked (true or false) is one of a set of
+// choices, such as the languages: it shows a tick when chosen.
 export function menuButton({ label, content, buttonClass = 'icon-btn', items, up = false }) {
   const button = h('button', {
     type: 'button', class: buttonClass, 'aria-label': label, 'aria-haspopup': 'menu', 'aria-expanded': 'false',
@@ -34,13 +36,17 @@ export function menuButton({ label, content, buttonClass = 'icon-btn', items, up
         menu.append(h('hr', { 'aria-hidden': 'true' }));
         continue;
       }
+      const choice = typeof item.checked === 'boolean';
       const props = {
-        role: 'menuitem',
+        role: choice ? 'menuitemradio' : 'menuitem',
         class: item.danger ? 'danger' : null,
         'aria-disabled': item.disabled ? 'true' : null,
+        'aria-checked': choice ? String(item.checked) : null,
+        lang: item.lang,
         tabindex: '-1',
       };
-      const children = [item.icon ? icon(item.icon) : null, item.label];
+      const mark = choice ? h('span', { class: 'menu-check' }, item.checked ? icon('check') : null) : null;
+      const children = [mark, item.icon ? icon(item.icon) : null, item.label];
       const el = item.href ? h('a', { ...props, href: item.href }, children) : h('button', { ...props, type: 'button' }, children);
       el.addEventListener('click', (e) => {
         if (item.disabled) {
@@ -57,11 +63,11 @@ export function menuButton({ label, content, buttonClass = 'icon-btn', items, up
     anchor.append(menu);
     button.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', onOutside, true);
-    menu.querySelector('[role="menuitem"]')?.focus();
+    (menu.querySelector('[aria-checked="true"]') ?? menu.querySelector('[role^="menuitem"]'))?.focus();
   }
 
   function onKey(e) {
-    const entries = [...menu.querySelectorAll('[role="menuitem"]')];
+    const entries = [...menu.querySelectorAll('[role^="menuitem"]')];
     const i = entries.indexOf(document.activeElement);
     if (e.key === 'Escape') {
       e.preventDefault();

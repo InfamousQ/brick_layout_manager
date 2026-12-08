@@ -3,6 +3,7 @@
 
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
+import { t } from '../core/i18n.js';
 import { navigate } from '../core/router.js';
 import { dialogId, openDialog } from './dialog.js';
 import { editorHref } from './module-card.js';
@@ -13,7 +14,7 @@ export function openNewModuleDialog() {
   const nameId = dialogId('new-name');
   const size = { width: 32, height: 32 };
 
-  const name = h('input', { id: nameId, class: 'input', type: 'text', maxlength: 100, placeholder: 'e.g. Corner shop', autocomplete: 'off' });
+  const name = h('input', { id: nameId, class: 'input', type: 'text', maxlength: 100, placeholder: t('newModule.placeholder'), autocomplete: 'off' });
   const errors = {
     name: h('p', { class: 'field-error', hidden: true }),
     width: h('p', { class: 'field-error', hidden: true }),
@@ -22,7 +23,7 @@ export function openNewModuleDialog() {
   const formError = h('p', { class: 'form-error', role: 'alert', hidden: true });
   const steppers = ['width', 'height'].map((key) => {
     const s = stepper({
-      id: dialogId(`new-${key}`), label: key === 'width' ? 'Width' : 'Height', value: 32, min: 1, max: 128,
+      id: dialogId(`new-${key}`), label: key === 'width' ? t('common.width') : t('common.height'), value: 32, min: 1, max: 128,
       onChange: (v) => {
         size[key] = v;
         s.set({ value: v });
@@ -30,14 +31,14 @@ export function openNewModuleDialog() {
     });
     return s;
   });
-  const cancel = h('button', { type: 'button', class: 'btn btn-secondary btn-lg' }, 'Cancel');
-  const create = h('button', { type: 'submit', class: 'btn btn-lg' }, 'Create');
+  const cancel = h('button', { type: 'button', class: 'btn btn-secondary btn-lg' }, t('common.cancel'));
+  const create = h('button', { type: 'submit', class: 'btn btn-lg' }, t('common.create'));
 
   const form = h('form', { class: 'modal-body', novalidate: true },
-    h('h2', { id: titleId }, 'New module'),
-    h('div', { class: 'field' }, h('label', { for: nameId }, 'Name'), name, errors.name),
+    h('h2', { id: titleId }, t('common.newModule')),
+    h('div', { class: 'field' }, h('label', { for: nameId }, t('common.name')), name, errors.name),
     h('div', { class: 'field' },
-      h('span', { class: 'field-label' }, 'Size (studs) ', h('span', { class: 'quiet' }, '· can be changed later')),
+      h('span', { class: 'field-label' }, `${t('newModule.size')} `, h('span', { class: 'quiet' }, t('newModule.sizeLater'))),
       h('div', { class: 'stepper-grid' }, steppers.map((s) => s.el)),
       errors.width, errors.height,
     ),

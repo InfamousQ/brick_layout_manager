@@ -194,16 +194,16 @@ func (s *Store) RenameModule(ctx context.Context, userID, id, name string) (Modu
 	return m, err
 }
 
-// DuplicateModule copies the owner's module as "<name> (copy)", Hidden
-// (rule 44, US-2.5).
-func (s *Store) DuplicateModule(ctx context.Context, userID, id, newID string) (Module, error) {
+// DuplicateModule copies the owner's module as "<name> (copy)" in the
+// owner's language, Hidden (rule 44, US-2.5).
+func (s *Store) DuplicateModule(ctx context.Context, userID, lang, id, newID string) (Module, error) {
 	var m Module
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		cur, err := ownModuleForUpdate(ctx, tx, userID, id)
 		if err != nil {
 			return err
 		}
-		name := copyName(cur.name)
+		name := domain.CopyName(cur.name, lang)
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO modules (id, owner_id, name, width, height, visibility, description, project_url, plates, base_studs)
 			SELECT $2, owner_id, $3, width, height, 'hidden', description, project_url, plates, base_studs
@@ -217,15 +217,6 @@ func (s *Store) DuplicateModule(ctx context.Context, userID, id, newID string) (
 		return err
 	})
 	return m, err
-}
-
-func copyName(name string) string {
-	const suffix = " (copy)"
-	r := []rune(name)
-	if max := domain.ModuleNameMax - len([]rune(suffix)); len(r) > max {
-		r = r[:max]
-	}
-	return string(r) + suffix
 }
 
 // DeleteModule deletes the owner's module permanently, whatever its

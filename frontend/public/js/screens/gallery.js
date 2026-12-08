@@ -3,6 +3,7 @@
 
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
+import { t } from '../core/i18n.js';
 import { navigate } from '../core/router.js';
 import { icon } from '../ui/icons.js';
 import { moduleCard } from '../ui/module-card.js';
@@ -13,11 +14,11 @@ export function mount(root, params, query) {
   let alive = true;
 
   const input = h('input', {
-    type: 'search', name: 'q', value: q, placeholder: 'Module or builder name', 'aria-label': 'Search modules',
+    type: 'search', name: 'q', value: q, placeholder: t('gallery.searchPlaceholder'), 'aria-label': t('gallery.searchLabel'),
   });
   const form = h('form', { class: 'toolbar', role: 'search' },
     h('div', { class: 'search-field' }, icon('search'), input),
-    h('button', { type: 'submit', class: 'btn btn-secondary' }, 'Search'),
+    h('button', { type: 'submit', class: 'btn btn-secondary' }, t('common.search')),
   );
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -27,7 +28,7 @@ export function mount(root, params, query) {
 
   const cards = h('div', { class: 'cards' });
   const status = h('p', { class: 'muted', role: 'status' });
-  const more = h('button', { type: 'button', class: 'btn btn-secondary load-more', hidden: true }, 'Load more');
+  const more = h('button', { type: 'button', class: 'btn btn-secondary load-more', hidden: true }, t('common.loadMore'));
   more.addEventListener('click', load);
 
   async function load() {
@@ -39,7 +40,7 @@ export function mount(root, params, query) {
       more.hidden = data.nextOffset == null;
       if (data.nextOffset != null) offset = data.nextOffset;
       if (cards.children.length === 0) {
-        status.textContent = q ? `No public modules match “${q}”.` : 'No public modules yet.';
+        status.textContent = q ? t('gallery.noMatch', { q }) : t('common.noPublicModules');
       }
     } catch (err) {
       if (alive) status.textContent = err.message;
@@ -50,7 +51,7 @@ export function mount(root, params, query) {
 
   root.append(
     h('div', { class: 'page-head' },
-      h('div', {}, h('h1', {}, 'Modules'), h('p', {}, 'Public modules by every builder, most recently changed first.')),
+      h('div', {}, h('h1', {}, t('gallery.title')), h('p', {}, t('gallery.intro'))),
     ),
     form, cards, status, more,
   );

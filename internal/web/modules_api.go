@@ -55,7 +55,7 @@ func (a *api) createModule(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	name := domain.NormalizeModuleName(in.Name)
+	name := domain.NormalizeModuleName(in.Name, u.Language)
 	if errs := domain.ValidateNewModule(name, in.Width, in.Height); len(errs) > 0 {
 		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", errs)
 		return
@@ -86,7 +86,7 @@ func (a *api) saveModule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	save := db.ModuleSave{
-		Name:          domain.NormalizeModuleName(in.Name),
+		Name:          domain.NormalizeModuleName(in.Name, u.Language),
 		Width:         in.Width,
 		Height:        in.Height,
 		Description:   domain.NormalizeText(in.Description),
@@ -122,12 +122,12 @@ func (a *api) setVisibility(w http.ResponseWriter, r *http.Request) {
 	}
 	// Only an admin sets or lifts "hidden by an admin" (rule 45).
 	if in.Visibility != "public" && in.Visibility != "hidden" {
-		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", domain.FieldErrors{"visibility": "Choose public or hidden."})
+		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", domain.Field("visibility", domain.ErrVisibility))
 		return
 	}
 	m, err := a.store.SetVisibility(r.Context(), u.ID, chi.URLParam(r, "id"), in.Visibility)
 	if errors.Is(err, db.ErrEmptyModule) {
-		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", domain.FieldErrors{"visibility": "Draw something first: an empty module can't be public."})
+		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", domain.Field("visibility", domain.ErrEmptyPublic))
 		return
 	}
 	if a.moduleChangeError(w, err) {
@@ -144,7 +144,7 @@ func (a *api) renameModule(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	name := domain.NormalizeModuleName(in.Name)
+	name := domain.NormalizeModuleName(in.Name, u.Language)
 	if errs := domain.ValidateRename(name); len(errs) > 0 {
 		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", errs)
 		return
@@ -158,7 +158,7 @@ func (a *api) renameModule(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) duplicateModule(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
-	m, err := a.store.DuplicateModule(r.Context(), u.ID, chi.URLParam(r, "id"), auth.NewID("m"))
+	m, err := a.store.DuplicateModule(r.Context(), u.ID, u.Language, chi.URLParam(r, "id"), auth.NewID("m"))
 	if a.moduleChangeError(w, err) {
 		return
 	}
@@ -209,9 +209,9 @@ func (a *api) moduleChangeError(w http.ResponseWriter, err error) bool {
 	case err == nil:
 		return false
 	case errors.Is(err, db.ErrNotFound):
-		writeError(w, http.StatusNotFound, "not_found", "Module not found.")
+		writeErrorCode(w, http.StatusNotFound, "not_found", "module_not_found", "Module not found.", nil)
 	case errors.Is(err, db.ErrAdminHidden):
-		writeError(w, http.StatusForbidden, "not_allowed", "This module is hidden by an admin and can't be changed.")
+		writeErrorCode(w, http.StatusForbidden, "not_allowed", "module_admin_hidden", "This module is hidden by an admin and can't be changed.", nil)
 	case errors.Is(err, db.ErrConflict):
 		writeError(w, http.StatusConflict, "conflict", "This module was changed in another window or on another device.")
 	default:

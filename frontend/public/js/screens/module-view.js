@@ -4,20 +4,21 @@
 
 import { api } from '../core/api.js';
 import { externalLink, h } from '../core/dom.js';
+import { t, timeAgo, tn } from '../core/i18n.js';
 import { session } from '../core/session.js';
 import { moduleCanvas } from '../render/module-canvas.js';
 import { icon } from '../ui/icons.js';
-import { editorHref, sizeText, timeAgo, visibilityBadge } from '../ui/module-card.js';
+import { editorHref, sizeText, visibilityBadge } from '../ui/module-card.js';
 
 export function mount(root, { id }) {
   let alive = true;
-  root.append(h('p', { class: 'muted', role: 'status' }, 'Loading…'));
+  root.append(h('p', { class: 'muted', role: 'status' }, t('common.loading')));
 
   (async () => {
     try {
       const { module: m } = await api('GET', `/api/modules/${encodeURIComponent(id)}`);
       if (!alive) return;
-      document.title = `${m.name} – Brick Layout Manager`;
+      document.title = t('common.pageTitle', { name: m.name });
       const own = session.user?.id === m.owner.id;
       const isAdmin = session.user?.roles?.includes('admin');
       root.replaceChildren(
@@ -25,30 +26,30 @@ export function mount(root, { id }) {
           h('div', { class: 'view-title' },
             h('h1', {}, m.name),
             h('div', { class: 'meta' },
-              h('span', {}, 'by ', h('a', { href: `/u/${encodeURIComponent(m.owner.id)}` }, m.owner.displayName)),
+              h('span', {}, tn('common.by', { name: h('a', { href: `/u/${encodeURIComponent(m.owner.id)}` }, m.owner.displayName) })),
               h('span', {}, sizeText(m)),
-              h('span', {}, `Changed ${timeAgo(m.updatedAt)}`),
+              h('span', {}, t('time.changed', { time: timeAgo(m.updatedAt) })),
               own || isAdmin ? visibilityBadge(m.visibility) : null,
             ),
           ),
           own && m.visibility !== 'admin-hidden'
-            ? h('a', { href: editorHref(m), class: 'btn btn-lg' }, icon('pencil'), 'Edit')
+            ? h('a', { href: editorHref(m), class: 'btn btn-lg' }, icon('pencil'), t('moduleView.edit'))
             : null,
         ),
         h('div', { class: 'module-large' }, moduleCanvas(m)),
         m.description || m.projectUrl
           ? h('section', { class: 'panel module-about' },
               m.description ? h('p', { class: 'plain-text' }, m.description) : null,
-              m.projectUrl ? h('p', {}, externalLink(m.projectUrl, 'Project page')) : null,
+              m.projectUrl ? h('p', {}, externalLink(m.projectUrl, t('moduleView.projectPage'))) : null,
             )
           : '',
       );
     } catch (err) {
       if (!alive) return;
       root.replaceChildren(
-        h('h1', {}, err.status === 404 ? 'Module not found' : 'Something went wrong'),
-        h('p', { class: 'muted' }, err.status === 404 ? 'This module doesn’t exist or isn’t public.' : err.message),
-        h('p', {}, h('a', { href: '/gallery' }, 'Browse modules')),
+        h('h1', {}, err.status === 404 ? t('moduleView.notFoundTitle') : t('common.somethingWrong')),
+        h('p', { class: 'muted' }, err.status === 404 ? t('moduleView.notFoundText') : err.message),
+        h('p', {}, h('a', { href: '/gallery' }, t('common.browseModules'))),
       );
     }
   })();

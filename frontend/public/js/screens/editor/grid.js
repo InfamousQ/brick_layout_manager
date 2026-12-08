@@ -11,6 +11,7 @@
 // selected plate under the pointer, if any.
 
 import { h } from '../../core/dom.js';
+import { t } from '../../core/i18n.js';
 import { colourHex, EMPTY_HEX } from '../../model/colours.js';
 import { clampPan, cornerPoints, fitView, nearestStud, rulerStep, studAt, zoomAt } from '../../model/geometry.js';
 import { findPlate, plateFromCorners } from '../../model/module.js';
@@ -30,9 +31,9 @@ export function createGrid({ getState, onTap, onDragStart, onDragMove, onDragEnd
   const canvas = h('canvas', { class: 'grid-canvas' });
   const top = h('canvas', { class: 'ruler ruler-top', 'aria-hidden': 'true' });
   const left = h('canvas', { class: 'ruler ruler-left', 'aria-hidden': 'true' });
-  const zoomOut = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Zoom out' }, icon('zoom-out', 20));
-  const zoomIn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Zoom in' }, icon('zoom-in', 20));
-  const fitBtn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Fit the whole module' }, icon('fit', 20));
+  const zoomOut = h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('grid.zoomOut') }, icon('zoom-out', 20));
+  const zoomIn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('grid.zoomIn') }, icon('zoom-in', 20));
+  const fitBtn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('grid.fit') }, icon('fit', 20));
   const el = h('div', { class: 'ed-grid' },
     h('div', { class: 'ruler-corner', 'aria-hidden': 'true' }),
     top,
@@ -111,7 +112,7 @@ export function createGrid({ getState, onTap, onDragStart, onDragMove, onDragEnd
     if (dims !== lastDims) {
       // A new module size (or the first draw): show the whole module.
       lastDims = dims;
-      canvas.setAttribute('aria-label', `Module grid, ${m.width} × ${m.height} studs`);
+      canvas.setAttribute('aria-label', t('grid.label', { width: m.width, height: m.height }));
       view = fitView(m.width, m.height, size.w, size.h);
       fitted = true;
     }

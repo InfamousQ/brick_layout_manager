@@ -9,6 +9,7 @@
 // shows there – studs are on the module only.
 
 import { h } from '../core/dom.js';
+import { t } from '../core/i18n.js';
 import { EMPTY_HEX } from '../model/colours.js';
 import { drawPlates } from './plates.js';
 import { drawStuds, studMask } from './studs.js';
@@ -17,7 +18,7 @@ export function moduleCanvas(module) {
   const canvas = h('canvas', {
     class: 'module',
     role: 'img',
-    'aria-label': `${module.name}, ${module.width} × ${module.height} studs`,
+    'aria-label': `${module.name}, ${t('size.studs', { width: module.width, height: module.height })}`,
   });
   let drawn = '';
   const observer = new ResizeObserver(() => {

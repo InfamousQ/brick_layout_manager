@@ -3,6 +3,7 @@
 // message.
 
 import { h } from '../core/dom.js';
+import { t } from '../core/i18n.js';
 
 let nextId = 0;
 export const dialogId = (name) => `${name}-${++nextId}`;
@@ -42,10 +43,10 @@ export function openDialog(content, { className = 'modal', labelledBy, described
 }
 
 // A confirm dialog (ui/01: destructive actions are red). Resolves true when confirmed.
-export function confirmDialog({ title, text, confirmLabel = 'Delete', danger = true }) {
+export function confirmDialog({ title, text, confirmLabel = t('common.delete'), danger = true }) {
   const titleId = dialogId('confirm-title');
   const textId = dialogId('confirm-text');
-  const cancelBtn = h('button', { type: 'button', class: 'btn btn-secondary btn-lg' }, 'Cancel');
+  const cancelBtn = h('button', { type: 'button', class: 'btn btn-secondary btn-lg' }, t('common.cancel'));
   const okBtn = h('button', { type: 'button', class: `btn btn-lg ${danger ? 'btn-danger' : ''}` }, confirmLabel);
   const d = openDialog(
     h('div', { class: 'modal-body' },

@@ -137,11 +137,23 @@ func (r result) errorKind() string {
 	return k
 }
 
+// fieldError returns the code of a field's error ("" if none), checking it
+// has the English message too (tech/03).
 func (r result) fieldError(field string) string {
 	e, _ := r.body["error"].(map[string]any)
 	f, _ := e["fields"].(map[string]any)
-	s, _ := f[field].(string)
-	return s
+	fe, _ := f[field].(map[string]any)
+	code, _ := fe["code"].(string)
+	if msg, _ := fe["message"].(string); code != "" && msg == "" {
+		return ""
+	}
+	return code
+}
+
+func (r result) errorCode() string {
+	e, _ := r.body["error"].(map[string]any)
+	c, _ := e["code"].(string)
+	return c
 }
 
 func (r result) user() map[string]any {
@@ -408,6 +420,91 @@ func TestProfileUpdate(t *testing.T) {
 	}
 	if r := e.call(t, b, "PATCH", "/api/me", map[string]any{"role": "admin"}); r.status != 400 {
 		t.Errorf("unknown field accepted: %d", r.status)
+	}
+}
+
+// The member's language (rule 84): chosen at sign-up, changed in the
+// account, and used for the names the server makes.
+func TestLanguage(t *testing.T) {
+	e := newEnv(t, false)
+	b := e.browser()
+	body := signUpBody("fi@example.com", "Suomi")
+	body["language"] = "fi"
+	if r := e.call(t, b, "POST", "/api/auth/sign-up", body); r.status != 201 || r.user()["language"] != "fi" {
+		t.Fatalf("sign-up in Finnish: %d %v", r.status, r.body)
+	}
+	other := signUpBody("de@example.com", "Deutsch")
+	other["language"] = "de" // unknown: English, not refused
+	if r := e.call(t, e.browser(), "POST", "/api/auth/sign-up", other); r.status != 201 || r.user()["language"] != "en" {
+		t.Fatalf("sign-up with an unknown language: %d %v", r.status, r.body)
+	}
+
+	r := e.call(t, b, "POST", "/api/modules", map[string]any{"name": "", "width": 8, "height": 8})
+	if r.status != 201 || r.module()["name"] != "Nimetön moduuli" {
+		t.Fatalf("untitled in Finnish: %d %v", r.status, r.body)
+	}
+	id := r.module()["id"].(string)
+	if r := e.call(t, b, "POST", "/api/modules/"+id+"/duplicate", nil); r.status != 201 || r.module()["name"] != "Nimetön moduuli (kopio)" {
+		t.Errorf("copy in Finnish: %d %v", r.status, r.body)
+	}
+
+	if r := e.call(t, b, "PATCH", "/api/me", map[string]string{"language": "sv"}); r.status != 200 || r.user()["language"] != "sv" || r.user()["displayName"] != "Suomi" {
+		t.Fatalf("change to Swedish: %d %v", r.status, r.body)
+	}
+	if r := e.call(t, b, "GET", "/api/me", nil); r.user()["language"] != "sv" {
+		t.Errorf("language not kept: %v", r.body)
+	}
+	if r := e.call(t, b, "PATCH", "/api/me", map[string]string{"language": "de"}); r.status != 400 || r.fieldError("language") != "language_invalid" {
+		t.Errorf("unknown language: %d %v", r.status, r.body)
+	}
+
+	// An account from before languages has none (null) until one is saved;
+	// a profile change doesn't give it one.
+	old := e.browser()
+	e.call(t, old, "POST", "/api/auth/sign-up", signUpBody("old@example.com", "Old Member"))
+	if _, err := e.pool.Exec(context.Background(), `UPDATE users SET language = NULL WHERE email = 'old@example.com'`); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.call(t, old, "PATCH", "/api/me", map[string]string{"bio": "Hi"}); r.status != 200 || r.user()["language"] != nil {
+		t.Errorf("old account after a profile change: %d %v", r.status, r.body)
+	}
+	if r := e.call(t, old, "PATCH", "/api/me", map[string]string{"language": "fi"}); r.user()["language"] != "fi" {
+		t.Errorf("old account choosing Finnish: %v", r.body)
+	}
+}
+
+// Errors carry a code the frontend translates (tech/03); kinds with several
+// meanings get a more exact one.
+func TestErrorCodes(t *testing.T) {
+	e := newEnv(t, false)
+	e.call(t, e.browser(), "POST", "/api/auth/sign-up", signUpBody("admin@example.com", "First")) // the admin (rule 28)
+	b := e.browser()
+	e.call(t, b, "POST", "/api/auth/sign-up", signUpBody("a@example.com", "Member A"))
+	cases := []struct {
+		method, path string
+		body         any
+		status       int
+		code         string
+	}{
+		{"GET", "/api/modules/m_missing", nil, 404, "module_not_found"},
+		{"GET", "/api/profiles/u_missing", nil, 404, "member_not_found"},
+		{"GET", "/api/nothing-here", nil, 404, "no_endpoint"},
+		{"GET", "/api/admin/users", nil, 403, "admins_only"},
+		{"PATCH", "/api/me", map[string]string{"bio": strings.Repeat("b", 2001)}, 400, "check_fields"},
+	}
+	for _, c := range cases {
+		if r := e.call(t, b, c.method, c.path, c.body); r.status != c.status || r.errorCode() != c.code {
+			t.Errorf("%s %s: %d %q, want %d %q", c.method, c.path, r.status, r.errorCode(), c.status, c.code)
+		}
+	}
+	r := e.call(t, e.browser(), "POST", "/api/auth/sign-in", map[string]string{"email": "a@example.com", "password": "wrong password"})
+	if r.status != 401 || r.errorCode() != "wrong_credentials" {
+		t.Errorf("wrong password: %d %v", r.status, r.body)
+	}
+	if r := e.call(t, b, "PATCH", "/api/me", map[string]string{"bio": strings.Repeat("b", 2001)}); r.fieldError("bio") != "too_long" {
+		t.Errorf("long bio: %v", r.body)
+	} else if p := r.body["error"].(map[string]any)["fields"].(map[string]any)["bio"].(map[string]any)["params"].(map[string]any); p["max"] != float64(2000) {
+		t.Errorf("long bio params: %v", p)
 	}
 }
 

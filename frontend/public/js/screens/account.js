@@ -3,6 +3,7 @@
 
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
+import { t } from '../core/i18n.js';
 import { navigate } from '../core/router.js';
 import { session, signOut } from '../core/session.js';
 import { clearErrors, field, showErrors } from '../ui/form.js';
@@ -15,13 +16,13 @@ export function mount(root) {
   }
 
   const fields = {
-    displayName: field('Display name', { name: 'displayName', value: user.displayName, required: true, maxlength: 40 }),
-    bio: field('Bio', { name: 'bio', value: user.bio, maxlength: 2000 }, { multiline: true, hint: 'Plain text, shown on your profile.' }),
-    websiteUrl: field('Website', { name: 'websiteUrl', type: 'url', value: user.websiteUrl, placeholder: 'https://…' }),
+    displayName: field(t('common.displayName'), { name: 'displayName', value: user.displayName, required: true, maxlength: 40 }),
+    bio: field(t('account.bio'), { name: 'bio', value: user.bio, maxlength: 2000 }, { multiline: true, hint: t('account.bioHint') }),
+    websiteUrl: field(t('common.website'), { name: 'websiteUrl', type: 'url', value: user.websiteUrl, placeholder: 'https://…' }),
   };
   const formError = h('p', { class: 'form-error', role: 'alert', hidden: true });
-  const saved = h('p', { class: 'form-ok', role: 'status', hidden: true }, 'Saved.');
-  const submit = h('button', { type: 'submit', class: 'btn' }, 'Save');
+  const saved = h('p', { class: 'form-ok', role: 'status', hidden: true }, t('common.saved'));
+  const submit = h('button', { type: 'submit', class: 'btn' }, t('common.save'));
 
   async function onSubmit(e) {
     e.preventDefault();
@@ -53,16 +54,16 @@ export function mount(root) {
 
   root.append(
     h('div', { class: 'narrow panel auth' },
-      h('h1', {}, 'Account'),
-      h('p', { class: 'muted' }, `Signed in as ${user.email}`),
+      h('h1', {}, t('account.title')),
+      h('p', { class: 'muted' }, t('account.signedInAs', { email: user.email })),
       h('form', { class: 'stack', onsubmit: onSubmit, novalidate: true },
         fields.displayName.el, fields.bio.el, fields.websiteUrl.el, formError, saved,
         h('div', { class: 'actions' },
           submit,
-          h('a', { href: `/u/${encodeURIComponent(user.id)}` }, 'View my profile'),
+          h('a', { href: `/u/${encodeURIComponent(user.id)}` }, t('account.viewProfile')),
         ),
       ),
-      h('div', { class: 'sheet-section' }, h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn btn-secondary', onclick: onSignOut }, 'Sign out'))),
+      h('div', { class: 'sheet-section' }, h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn btn-secondary', onclick: onSignOut }, t('common.signOut')))),
     ),
   );
 }

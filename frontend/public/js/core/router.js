@@ -68,6 +68,12 @@ export function render() {
   document.dispatchEvent(new CustomEvent('routechange'));
 }
 
+// Draws the current screen again, e.g. in a new language (rule 84). Before
+// the router has started there is nothing to draw.
+export function refresh() {
+  if (root) render();
+}
+
 export function startRouter(rootElement) {
   root = rootElement;
   // Same-origin links are handled here, without a page load.

@@ -174,7 +174,7 @@ func Run(ctx context.Context, store *db.Store, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
-		if _, err := store.UpdateProfile(ctx, u.ID, d.name, d.bio, d.website); err != nil {
+		if _, err := store.UpdateProfile(ctx, u.ID, d.name, d.bio, d.website, u.Language); err != nil {
 			return err
 		}
 		ids[d.key] = u.ID
