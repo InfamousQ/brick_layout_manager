@@ -6,9 +6,10 @@
 
 export const MAX_SCALE = 64;
 
-// The view that shows the whole module, centred, with some padding.
-export function fitView(width, height, canvasW, canvasH, pad = 12) {
-  const scale = Math.max(0.5, Math.min((canvasW - 2 * pad) / width, (canvasH - 2 * pad) / height));
+// The view that shows the whole module (or layout), centred, with some
+// padding, but no smaller than minScale CSS px per stud.
+export function fitView(width, height, canvasW, canvasH, pad = 12, minScale = 0.5) {
+  const scale = Math.max(minScale, Math.min((canvasW - 2 * pad) / width, (canvasH - 2 * pad) / height));
   return {
     scale,
     ox: (canvasW - width * scale) / 2,

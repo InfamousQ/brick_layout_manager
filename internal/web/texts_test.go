@@ -118,7 +118,7 @@ func TestErrorCodesHaveTexts(t *testing.T) {
 
 	domain := read("../domain/*.go")
 	fields := 0
-	for _, re := range []string{`Code: "(\w+)"`, `fieldErr\("(\w+)"`, `return "(plate_\w+)"`} {
+	for _, re := range []string{`Code: "(\w+)"`, `fieldErr\("(\w+)"`, `return "(plate_\w+)"`, `ItemError\("(\w+)"`, `Item\w+ += "(\w+)"`} {
 		for _, m := range regexp.MustCompile(re).FindAllStringSubmatch(domain, -1) {
 			fields++
 			if !slices.Contains(en, "field."+m[1]) {

@@ -1,0 +1,74 @@
+/* Layouts (ui/02): the layout editor's own parts – it otherwise uses the
+   module editor's styles – the add picker, and the layout view. */
+
+.layout-canvas { cursor: default; }
+
+/* Item rows */
+.item-kind {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  background: var(--c-surface-muted);
+  color: var(--c-text-2);
+}
+.plate-head .item-kind svg { color: inherit; transform: none; }
+.item-kind.unavailable { background: var(--c-segment); color: var(--c-muted); }
+.item-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.item-meta { font-size: var(--fs-xs); color: var(--c-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item-warn { display: flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--c-danger); }
+.plate-head .item-warn svg { color: inherit; transform: none; }
+.item-buttons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* Segmented control: Modules / Layouts, Mine / Public */
+.segmented {
+  display: flex;
+  padding: 3px;
+  gap: 3px;
+  border-radius: var(--r-md);
+  background: var(--c-segment);
+}
+.segmented button {
+  flex: 1;
+  min-height: 38px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-weight: 600;
+  color: var(--c-text-2);
+  cursor: pointer;
+}
+.segmented button[aria-pressed="true"] { background: var(--c-surface); color: var(--c-text); box-shadow: var(--shadow-raised); }
+
+/* Add picker */
+.add-picker { display: grid; gap: 10px; }
+.pick-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pick-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px 6px 6px;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-lg);
+  background: var(--c-surface);
+  text-align: left;
+  cursor: pointer;
+}
+.pick-row:hover { border-color: var(--c-card-hover); }
+.pick-row:disabled { opacity: 0.5; cursor: default; }
+.pick-row .thumb { width: 56px; height: 56px; flex-shrink: 0; border-radius: 8px; padding: 3px; color: var(--c-muted); }
+.pick-row > svg { color: var(--c-accent); flex-shrink: 0; }
+
+/* Layout view */
+.layout-large { background: var(--c-thumb); }
+.layout-contents { display: grid; gap: 10px; max-width: 720px; margin-top: 20px; }
+.contents { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.contents li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.contents-count { min-width: 2.5em; font-variant-numeric: tabular-nums; font-weight: 600; }
+.contents svg { color: var(--c-muted); }
+
+/* Profile: space between the Layouts section and the Modules heading */
+.profile-head ~ .cards + .section-head, .profile-head ~ .muted + .section-head { margin-top: 28px; }

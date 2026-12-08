@@ -37,6 +37,8 @@ func (a *api) routes(r chi.Router) {
 	r.Get("/gallery", a.gallery)
 	r.Get("/profiles/{id}", a.profile)
 	r.Get("/modules/{id}", a.module)
+	r.Get("/layouts/{id}", a.getLayout)
+	r.Get("/gallery/layouts", a.publicLayouts)
 
 	// Signed-in members only.
 	r.Group(func(r chi.Router) {
@@ -48,8 +50,17 @@ func (a *api) routes(r chi.Router) {
 		r.Patch("/modules/{id}", a.renameModule)
 		r.Delete("/modules/{id}", a.deleteModule)
 		r.Put("/modules/{id}/visibility", a.setVisibility)
+		r.Put("/modules/{id}/copies", a.setModuleCopies)
 		r.Post("/modules/{id}/duplicate", a.duplicateModule)
 		r.Get("/modules/{id}/history", a.moduleHistory)
+		r.Get("/layouts", a.myLayouts)
+		r.Post("/layouts", a.createLayout)
+		r.Put("/layouts/{id}", a.saveLayout)
+		r.Patch("/layouts/{id}", a.renameLayout)
+		r.Delete("/layouts/{id}", a.deleteLayout)
+		r.Put("/layouts/{id}/visibility", a.setLayoutVisibility)
+		r.Put("/layouts/{id}/copies", a.setLayoutCopies)
+		r.Get("/layouts/{id}/can-contain/{child}", a.canContain)
 	})
 
 	// Admins only (tech/03, /api/admin).
@@ -305,7 +316,9 @@ func (a *api) updateMe(w http.ResponseWriter, r *http.Request) {
 
 const galleryPageSize = 24
 
-func moduleJSON(m db.Module, withNotes bool) map[string]any {
+// moduleJSON is a module as the API shows it to v: plate notes only when
+// withNotes (rule 4), the copy count only to the owner (rule 94).
+func moduleJSON(m db.Module, withNotes bool, v domain.Viewer) map[string]any {
 	plates := make([]db.Plate, len(m.Plates))
 	copy(plates, m.Plates)
 	if !withNotes {
@@ -313,7 +326,7 @@ func moduleJSON(m db.Module, withNotes bool) map[string]any {
 			plates[i].Note = "" // left out of the JSON (rule 4)
 		}
 	}
-	return map[string]any{
+	out := map[string]any{
 		"id": m.ID, "name": m.Name, "width": m.Width, "height": m.Height,
 		"visibility": m.Visibility, "description": m.Description, "projectUrl": m.ProjectURL,
 		"plates":    plates,
@@ -322,6 +335,10 @@ func moduleJSON(m db.Module, withNotes bool) map[string]any {
 		"createdAt": m.CreatedAt.UTC(),
 		"updatedAt": m.UpdatedAt.UTC(),
 	}
+	if domain.SeesCopies(v, m.OwnerID) {
+		out["copies"] = m.Copies
+	}
+	return out
 }
 
 func (a *api) gallery(w http.ResponseWriter, r *http.Request) {
@@ -344,7 +361,7 @@ func (a *api) gallery(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]any, 0, len(list))
 	for _, m := range list {
-		out = append(out, moduleJSON(m, false)) // the gallery is a public view: never notes
+		out = append(out, moduleJSON(m, false, viewer(r))) // the gallery is a public view: never notes
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"modules": out, "nextOffset": next})
 }
@@ -361,7 +378,7 @@ func (a *api) profile(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"profile": map[string]any{
 		"id": p.ID, "displayName": p.DisplayName, "bio": p.Bio, "websiteUrl": p.WebsiteURL,
-		"publicModules": p.PublicModules,
+		"publicModules": p.PublicModules, "publicLayouts": p.PublicLayouts,
 	}})
 }
 
@@ -377,7 +394,7 @@ func (a *api) module(w http.ResponseWriter, r *http.Request) {
 		writeErrorCode(w, http.StatusNotFound, "not_found", "module_not_found", "Module not found.", nil)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"module": moduleJSON(m, domain.ShowNotes(v, m.OwnerID))})
+	writeJSON(w, http.StatusOK, map[string]any{"module": moduleJSON(m, domain.ShowNotes(v, m.OwnerID), v)})
 }
 
 // --- Helpers -------------------------------------------------------------------

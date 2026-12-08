@@ -35,3 +35,7 @@
 .welcome h1 { font-size: 28px; margin-bottom: 4px; }
 .welcome p { color: var(--c-muted); }
 @media (min-width: 900px) { .welcome h1 { font-size: var(--fs-h1); } }
+
+/* Recently changed layouts / modules: heading, Browse all and New … */
+.home .section-head { align-items: center; flex-wrap: wrap; }
+.section-actions { display: flex; align-items: center; gap: 16px; }

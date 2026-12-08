@@ -1,20 +1,27 @@
-// Gallery (ui/02), called "Modules" in the navigation: all public modules,
-// newest change first, with search and "Load more". Open to everyone (rule 57).
+// Gallery (ui/02): public layouts (/gallery/layouts, rule 93) or public
+// modules (/gallery, rule 57) by every builder – Layouts and Modules in the
+// navigation – newest change first, with search and "Load more". Open to
+// everyone.
 
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { navigate } from '../core/router.js';
 import { icon } from '../ui/icons.js';
+import { layoutCard } from '../ui/layout-card.js';
 import { moduleCard } from '../ui/module-card.js';
 
 export function mount(root, params, query) {
+  const layouts = location.pathname === '/gallery/layouts';
+  const path = layouts ? '/gallery/layouts' : '/gallery';
   const q = (query.get('q') ?? '').trim();
   let offset = 0;
   let alive = true;
 
   const input = h('input', {
-    type: 'search', name: 'q', value: q, placeholder: t('gallery.searchPlaceholder'), 'aria-label': t('gallery.searchLabel'),
+    type: 'search', name: 'q', value: q,
+    placeholder: t(layouts ? 'gallery.searchLayoutsPlaceholder' : 'gallery.searchPlaceholder'),
+    'aria-label': t(layouts ? 'gallery.searchLayoutsLabel' : 'gallery.searchLabel'),
   });
   const form = h('form', { class: 'toolbar', role: 'search' },
     h('div', { class: 'search-field' }, icon('search'), input),
@@ -23,7 +30,7 @@ export function mount(root, params, query) {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const value = input.value.trim();
-    navigate(value ? `/gallery?q=${encodeURIComponent(value)}` : '/gallery');
+    navigate(value ? `${path}?q=${encodeURIComponent(value)}` : path);
   });
 
   const cards = h('div', { class: 'cards' });
@@ -34,13 +41,16 @@ export function mount(root, params, query) {
   async function load() {
     more.disabled = true;
     try {
-      const data = await api('GET', `/api/gallery?q=${encodeURIComponent(q)}&offset=${offset}`);
+      const data = await api('GET', `/api${path}?q=${encodeURIComponent(q)}&offset=${offset}`);
       if (!alive) return;
-      for (const m of data.modules) cards.append(moduleCard(m));
+      if (layouts) for (const l of data.layouts) cards.append(layoutCard(l, data.library));
+      else for (const m of data.modules) cards.append(moduleCard(m));
       more.hidden = data.nextOffset == null;
       if (data.nextOffset != null) offset = data.nextOffset;
       if (cards.children.length === 0) {
-        status.textContent = q ? t('gallery.noMatch', { q }) : t('common.noPublicModules');
+        status.textContent = layouts
+          ? (q ? t('gallery.noMatchLayouts', { q }) : t('common.noPublicLayouts'))
+          : (q ? t('gallery.noMatch', { q }) : t('common.noPublicModules'));
       }
     } catch (err) {
       if (alive) status.textContent = err.message;
@@ -51,7 +61,7 @@ export function mount(root, params, query) {
 
   root.append(
     h('div', { class: 'page-head' },
-      h('div', {}, h('h1', {}, t('gallery.title')), h('p', {}, t('gallery.intro'))),
+      h('div', {}, h('h1', {}, t(layouts ? 'nav.layouts' : 'nav.modules')), h('p', {}, t(layouts ? 'gallery.introLayouts' : 'gallery.intro'))),
     ),
     form, cards, status, more,
   );

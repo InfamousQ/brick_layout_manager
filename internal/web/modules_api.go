@@ -40,7 +40,7 @@ func (a *api) myModules(w http.ResponseWriter, r *http.Request) {
 			out = append(out, map[string]any{"id": m.ID, "name": m.Name, "visibility": m.Visibility, "reason": ""})
 			continue
 		}
-		out = append(out, moduleJSON(m, false)) // thumbnails never need notes (rule 4)
+		out = append(out, moduleJSON(m, false, viewer(r))) // thumbnails never need notes (rule 4)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"modules": out})
 }
@@ -67,7 +67,7 @@ func (a *api) createModule(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"module": moduleJSON(m, true)})
+	writeJSON(w, http.StatusCreated, map[string]any{"module": moduleJSON(m, true, viewer(r))})
 }
 
 func (a *api) saveModule(w http.ResponseWriter, r *http.Request) {
@@ -109,7 +109,7 @@ func (a *api) saveModule(w http.ResponseWriter, r *http.Request) {
 	if a.moduleChangeError(w, err) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"module": moduleJSON(m, true), "madeHidden": madeHidden})
+	writeJSON(w, http.StatusOK, map[string]any{"module": moduleJSON(m, true, viewer(r)), "madeHidden": madeHidden})
 }
 
 func (a *api) setVisibility(w http.ResponseWriter, r *http.Request) {
@@ -133,7 +133,39 @@ func (a *api) setVisibility(w http.ResponseWriter, r *http.Request) {
 	if a.moduleChangeError(w, err) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"module": moduleJSON(m, true)})
+	writeJSON(w, http.StatusOK, map[string]any{"module": moduleJSON(m, true, viewer(r))})
+}
+
+// copiesInput reads {copies} and answers 400 when it's out of range.
+func copiesInput(w http.ResponseWriter, r *http.Request) (int, bool) {
+	var in struct {
+		Copies *int `json:"copies"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return 0, false
+	}
+	n := -1
+	if in.Copies != nil {
+		n = *in.Copies
+	}
+	if errs := domain.ValidateCopies(n); len(errs) > 0 {
+		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", errs)
+		return 0, false
+	}
+	return n, true
+}
+
+// setModuleCopies records how many copies the owner has (rule 94).
+func (a *api) setModuleCopies(w http.ResponseWriter, r *http.Request) {
+	n, ok := copiesInput(w, r)
+	if !ok {
+		return
+	}
+	m, err := a.store.SetModuleCopies(r.Context(), currentUser(r).ID, chi.URLParam(r, "id"), n)
+	if a.moduleChangeError(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"module": moduleJSON(m, true, viewer(r))})
 }
 
 func (a *api) renameModule(w http.ResponseWriter, r *http.Request) {
@@ -153,7 +185,7 @@ func (a *api) renameModule(w http.ResponseWriter, r *http.Request) {
 	if a.moduleChangeError(w, err) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"module": moduleJSON(m, true)})
+	writeJSON(w, http.StatusOK, map[string]any{"module": moduleJSON(m, true, viewer(r))})
 }
 
 func (a *api) duplicateModule(w http.ResponseWriter, r *http.Request) {
@@ -162,7 +194,7 @@ func (a *api) duplicateModule(w http.ResponseWriter, r *http.Request) {
 	if a.moduleChangeError(w, err) {
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"module": moduleJSON(m, true)})
+	writeJSON(w, http.StatusCreated, map[string]any{"module": moduleJSON(m, true, viewer(r))})
 }
 
 func (a *api) deleteModule(w http.ResponseWriter, r *http.Request) {

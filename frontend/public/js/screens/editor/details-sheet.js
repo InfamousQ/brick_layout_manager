@@ -11,6 +11,7 @@ import { formatNumber, t, timeAgo } from '../../core/i18n.js';
 import { resizeEffect } from '../../model/module.js';
 import { dialogId, openDialog } from '../../ui/dialog.js';
 import { icon } from '../../ui/icons.js';
+import { copiesField } from '../../ui/copies-field.js';
 import { stepper } from '../../ui/stepper.js';
 
 const DESCRIPTION_MAX = 2000;
@@ -45,6 +46,7 @@ function describeResize({ trimmed, removed }) {
 }
 
 // ctx: getState(), setDetails(changes), resize(w, h), setVisibility(v) → Promise,
+// setCopies(n) → Promise,
 // copyLink(), deleteModule()
 export function openDetailsSheet(ctx) {
   const s = ctx.getState();
@@ -192,6 +194,7 @@ export function openDetailsSheet(ctx) {
         h('div', { class: 'stepper-grid' }, sizeSteppers.map((st) => st.el)),
         warning,
       ),
+      copiesField({ kind: 'module', value: ctx.getState().copies, save: ctx.setCopies }),
       h('div', { class: 'field switch-row' },
         h('span', { class: 'switch-text' }, h('span', { class: 'field-label', id: baseLabel }, t('details.baseStuds')), baseText),
         baseSwitch,
