@@ -25,7 +25,7 @@ func requireAdmin(next http.Handler) http.Handler {
 		case u == nil:
 			writeError(w, http.StatusUnauthorized, "not_signed_in", "Sign in first.")
 		case !u.HasRole("admin"):
-			writeError(w, http.StatusForbidden, "not_allowed", "Only admins can do this.")
+			writeErrorCode(w, http.StatusForbidden, "not_allowed", "admins_only", "Only admins can do this.", nil)
 		default:
 			next.ServeHTTP(w, r)
 		}
@@ -141,13 +141,13 @@ func (a *api) adminChangeUser(w http.ResponseWriter, r *http.Request) {
 	}
 	change := db.UserChange{Status: in.Status}
 	if in.Status != nil && *in.Status != "active" && *in.Status != "blocked" {
-		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", domain.FieldErrors{"status": "Use active or blocked."})
+		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", domain.Field("status", domain.ErrStatus))
 		return
 	}
 	if in.Roles != nil {
-		roles, msg := domain.NormalizeRoles(in.Roles)
-		if msg != "" {
-			writeFieldErrors(w, http.StatusBadRequest, "invalid_input", domain.FieldErrors{"roles": msg})
+		roles, ferr := domain.NormalizeRoles(in.Roles)
+		if ferr != nil {
+			writeFieldErrors(w, http.StatusBadRequest, "invalid_input", domain.Field("roles", ferr))
 			return
 		}
 		change.Roles = roles
@@ -156,14 +156,14 @@ func (a *api) adminChangeUser(w http.ResponseWriter, r *http.Request) {
 	u, statusBefore, err := a.store.ChangeUser(ctx, actor.ID, targetID, change)
 	switch {
 	case errors.Is(err, db.ErrNotFound):
-		writeError(w, http.StatusNotFound, "not_found", "No such member.")
+		writeErrorCode(w, http.StatusNotFound, "not_found", "member_not_found", "No such member.", nil)
 		return
 	case errors.Is(err, db.ErrNotAdmin):
-		writeError(w, http.StatusForbidden, "not_allowed", "Only admins can do this.")
+		writeErrorCode(w, http.StatusForbidden, "not_allowed", "admins_only", "Only admins can do this.", nil)
 		return
 	case errors.Is(err, db.ErrLastAdmin):
-		writeError(w, http.StatusForbidden, "not_allowed",
-			"You are the last active admin. Make another member an admin first.")
+		writeErrorCode(w, http.StatusForbidden, "not_allowed", "last_admin",
+			"You are the last active admin. Make another member an admin first.", nil)
 		return
 	case err != nil:
 		a.serverError(w, err)

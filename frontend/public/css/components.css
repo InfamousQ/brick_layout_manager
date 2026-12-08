@@ -293,7 +293,7 @@ canvas.module {
   box-shadow: var(--shadow-menu);
 }
 .menu.up { top: auto; bottom: calc(100% + 6px); }
-.menu [role="menuitem"] {
+.menu [role^="menuitem"] {
   min-height: var(--tap);
   display: flex;
   align-items: center;
@@ -310,9 +310,10 @@ canvas.module {
   white-space: nowrap;
   cursor: pointer;
 }
-.menu [role="menuitem"]:hover, .menu [role="menuitem"]:focus-visible { background: var(--c-surface-muted); outline: none; }
-.menu [role="menuitem"][aria-disabled="true"] { color: var(--c-muted); cursor: default; }
-.menu [role="menuitem"].danger { color: var(--c-danger); }
+.menu [role^="menuitem"]:hover, .menu [role^="menuitem"]:focus-visible { background: var(--c-surface-muted); outline: none; }
+.menu [role^="menuitem"][aria-disabled="true"] { color: var(--c-muted); cursor: default; }
+.menu [role^="menuitem"].danger { color: var(--c-danger); }
+.menu .menu-check { width: 18px; display: flex; flex-shrink: 0; }
 .menu .menu-hint { padding: 0 10px 6px 38px; font-size: var(--fs-xs); color: var(--c-muted); margin-top: -6px; }
 .menu hr { border: 0; border-top: 1px solid var(--c-line); margin: 4px 6px; }
 

@@ -59,12 +59,6 @@ export function colourOf(key) {
   return byKey.get(key) ?? null;
 }
 
-// Colour families in the order of spec/05, with their headings.
-export const FAMILIES = [
-  ['greys', 'Greys, black and white'],
-  ['tans/browns', 'Tans and browns'],
-  ['reds/oranges/yellows', 'Reds, oranges and yellows'],
-  ['greens', 'Greens'],
-  ['blues', 'Blues'],
-  ['purples/pinks', 'Purples and pinks'],
-];
+// Colour families in the order of spec/05. Their headings are texts
+// (colours.family.*, rule 84); the colour names themselves stay in English.
+export const FAMILIES = ['greys', 'tans/browns', 'reds/oranges/yellows', 'greens', 'blues', 'purples/pinks'];

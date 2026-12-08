@@ -33,6 +33,7 @@ const SHAPES = {
   swatches: [p('M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z')],
   check: [p('M5 12l5 5 9-10')],
   search: [['circle', { cx: 11, cy: 11, r: 7 }], p('M21 21l-4.5-4.5')],
+  globe: [['circle', { cx: 12, cy: 12, r: 9 }], p('M3 12h18'), p('M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18')],
   external: [p('M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5')],
 };
 

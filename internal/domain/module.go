@@ -44,8 +44,7 @@ const (
 	NoteMax        = 200  // rule 54 (Proposed)
 	// MaxPlates keeps any module well inside the 1 MiB request limit,
 	// even with every note at its longest (tech/03). Proof-of-concept value.
-	MaxPlates    = 1000
-	UntitledName = "Untitled module" // rule 31
+	MaxPlates = 1000
 )
 
 // Plate is one plate as the API exchanges it: top-left stud counted from
@@ -76,13 +75,25 @@ func (p *Plate) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// NormalizeModuleName trims the name; an empty name becomes "Untitled module" (rule 31).
-func NormalizeModuleName(s string) string {
+// NormalizeModuleName trims the name; an empty name becomes "Untitled
+// module" in the member's language (rules 31, 84).
+func NormalizeModuleName(s, lang string) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if s == "" {
-		return UntitledName
+		return inLanguage(untitledNames, lang)
 	}
 	return s
+}
+
+// CopyName is the name of a duplicate: "<name> (copy)" in the member's
+// language, shortened to fit the name limit (US-2.5).
+func CopyName(name, lang string) string {
+	suffix := inLanguage(copySuffixes, lang)
+	r := []rune(name)
+	if max := ModuleNameMax - utf8.RuneCountInString(suffix); len(r) > max {
+		r = r[:max]
+	}
+	return string(r) + suffix
 }
 
 // NormalizeText keeps line breaks (rule 53) but makes them all "\n" and trims
@@ -91,41 +102,34 @@ func NormalizeText(s string) string {
 	return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
 }
 
-func checkName(name string) string {
+func checkName(name string) *FieldError {
 	if utf8.RuneCountInString(name) > ModuleNameMax {
-		return "Use at most 100 characters."
+		return tooLong(ModuleNameMax)
 	}
-	return ""
+	return nil
 }
 
-func checkSize(n int) string {
+func checkSize(n int) *FieldError {
 	if n < ModuleSizeMin || n > ModuleSizeMax {
-		return "Use a whole number from 1 to 128."
+		return &FieldError{Code: "number_between", Params: map[string]int{"min": ModuleSizeMin, "max": ModuleSizeMax},
+			Message: fmt.Sprintf("Use a whole number from %d to %d.", ModuleSizeMin, ModuleSizeMax)}
 	}
-	return ""
+	return nil
 }
 
 // ValidateNewModule checks the New module dialog (US-2.2). name must already be normalised.
 func ValidateNewModule(name string, width, height int) FieldErrors {
 	errs := FieldErrors{}
-	if msg := checkName(name); msg != "" {
-		errs["name"] = msg
-	}
-	if msg := checkSize(width); msg != "" {
-		errs["width"] = msg
-	}
-	if msg := checkSize(height); msg != "" {
-		errs["height"] = msg
-	}
+	errs.add("name", checkName(name))
+	errs.add("width", checkSize(width))
+	errs.add("height", checkSize(height))
 	return errs
 }
 
 // ValidateRename checks a new name. name must already be normalised.
 func ValidateRename(name string) FieldErrors {
 	errs := FieldErrors{}
-	if msg := checkName(name); msg != "" {
-		errs["name"] = msg
-	}
+	errs.add("name", checkName(name))
 	return errs
 }
 
@@ -136,37 +140,39 @@ func ValidateRename(name string) FieldErrors {
 func ValidateModule(name string, width, height int, description, projectURL string, plates []Plate) FieldErrors {
 	errs := ValidateNewModule(name, width, height)
 	if utf8.RuneCountInString(description) > DescriptionMax {
-		errs["description"] = "Use at most 2,000 characters."
+		errs.add("description", tooLong(DescriptionMax))
 	}
-	if msg := CheckURL(projectURL); msg != "" {
-		errs["projectUrl"] = msg
-	}
+	errs.add("projectUrl", CheckURL(projectURL))
 	if len(plates) > MaxPlates {
-		errs["plates"] = fmt.Sprintf("A module can have at most %d plates.", MaxPlates)
+		errs["plates"] = FieldError{Code: "too_many_plates", Params: map[string]int{"max": MaxPlates},
+			Message: fmt.Sprintf("A module can have at most %d plates.", MaxPlates)}
 		return errs
 	}
 	if len(errs) > 0 {
 		return errs // the plates can't be checked against an invalid size
 	}
 	for i, r := range plates {
-		if msg := checkPlate(r, width, height); msg != "" {
-			errs["plates"] = fmt.Sprintf("Plate %d: %s", i+1, msg)
+		if code, msg := checkPlate(r, width, height); code != "" {
+			errs["plates"] = FieldError{Code: code, Params: map[string]int{"plate": i + 1, "max": NoteMax},
+				Message: fmt.Sprintf("Plate %d: %s", i+1, msg)}
 			break
 		}
 	}
 	return errs
 }
 
-func checkPlate(r Plate, width, height int) string {
+// checkPlate returns a code and an English message for the first problem
+// with a plate. The code's params are the plate's number and NoteMax.
+func checkPlate(r Plate, width, height int) (string, string) {
 	switch {
 	case r.Width < 1 || r.Height < 1:
-		return "the size must be at least 1 × 1."
+		return "plate_too_small", "the size must be at least 1 × 1."
 	case r.X < 1 || r.Y < 1 || r.X+r.Width-1 > width || r.Y+r.Height-1 > height:
-		return "it must stay inside the module."
+		return "plate_outside", "it must stay inside the module."
 	case !IsColour(r.Colour):
-		return "unknown colour."
+		return "plate_colour", "unknown colour."
 	case utf8.RuneCountInString(r.Note) > NoteMax:
-		return "the note can have at most 200 characters."
+		return "plate_note_too_long", fmt.Sprintf("the note can have at most %d characters.", NoteMax)
 	}
-	return ""
+	return "", ""
 }

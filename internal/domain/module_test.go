@@ -30,9 +30,31 @@ func TestNormalizeModuleName(t *testing.T) {
 		"   ":              "Untitled module",
 		"  Corner   shop ": "Corner shop",
 	} {
-		if got := NormalizeModuleName(in); got != want {
+		if got := NormalizeModuleName(in, "en"); got != want {
 			t.Errorf("NormalizeModuleName(%q) = %q, want %q", in, got, want)
 		}
+	}
+	// An empty name in the member's language (rules 31, 84); unknown is English.
+	for lang, want := range map[string]string{"fi": "Nimetön moduuli", "sv": "Namnlös modul", "": "Untitled module", "de": "Untitled module"} {
+		if got := NormalizeModuleName("", lang); got != want {
+			t.Errorf("NormalizeModuleName in %q = %q, want %q", lang, got, want)
+		}
+	}
+}
+
+func TestCopyName(t *testing.T) {
+	if got := CopyName("Park", "en"); got != "Park (copy)" {
+		t.Errorf("en: %q", got)
+	}
+	if got := CopyName("Puisto", "fi"); got != "Puisto (kopio)" {
+		t.Errorf("fi: %q", got)
+	}
+	if got := CopyName("Park", "sv"); got != "Park (kopia)" {
+		t.Errorf("sv: %q", got)
+	}
+	long := CopyName(strings.Repeat("ä", ModuleNameMax), "fi")
+	if n := len([]rune(long)); n != ModuleNameMax || !strings.HasSuffix(long, " (kopio)") {
+		t.Errorf("long name: %d runes, %q", n, long)
 	}
 }
 
@@ -66,7 +88,7 @@ func TestValidateModule(t *testing.T) {
 	}
 	for _, c := range cases {
 		errs := ValidateModule("M", c.width, 32, c.desc, c.url, c.plates)
-		if !strings.Contains(errs[c.field], c.substr) || errs[c.field] == "" {
+		if !strings.Contains(errs[c.field].Message, c.substr) || errs[c.field].Code == "" {
 			t.Errorf("%s: errors = %v, want %s containing %q", c.name, errs, c.field, c.substr)
 		}
 	}

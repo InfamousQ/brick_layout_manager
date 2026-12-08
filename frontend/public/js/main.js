@@ -1,8 +1,9 @@
-// Boot: health check (test banner), load the session, start the router.
+// Boot: language, health check (test banner), load the session, start the router.
 
 import { api } from './core/api.js';
 import { h } from './core/dom.js';
-import { addRoute, canLeave, navigate, setNotFound, startRouter } from './core/router.js';
+import { initialLanguage, language, LANGUAGES, setLanguage, subscribeLanguage, t } from './core/i18n.js';
+import { addRoute, canLeave, navigate, refresh, setNotFound, startRouter } from './core/router.js';
 import { loadSession, session, signOut } from './core/session.js';
 import { loadSettings, siteSettings, subscribeSettings } from './core/settings.js';
 import * as account from './screens/account.js';
@@ -18,6 +19,11 @@ import * as signIn from './screens/sign-in.js';
 import * as signUp from './screens/sign-up.js';
 import { icon, logo } from './ui/icons.js';
 import { menuButton } from './ui/menu.js';
+import { showToast } from './ui/toast.js';
+
+// Before anything is drawn: the language chosen on this device, or the
+// browser's. A signed-in member's account language replaces it below.
+setLanguage(initialLanguage());
 
 addRoute('/', home);
 addRoute('/gallery', gallery);
@@ -43,18 +49,72 @@ async function doSignOut() {
   navigate('/', { replace: true, force: true });
 }
 
-// Top bar (ui/02): Modules (the gallery) and My modules, with the account
-// menu; on phones everything is in the ☰ panel.
+// Choosing a language (rule 84): kept on this device and, when signed in, on
+// the account. The page is drawn again in the new language; a screen with
+// unsaved work (the editor) is asked first, as when leaving it.
+async function chooseLanguage(code) {
+  if (code === language() || !canLeave()) return;
+  setLanguage(code, { remember: true });
+  if (!session.user) return;
+  try {
+    const data = await api('PATCH', '/api/me', { language: code });
+    session.set(data.user);
+  } catch {
+    showToast(t('nav.languageNotSaved'));
+  }
+}
+
+// When the session changes (start-up, sign-in), the account's language wins.
+// An account from before languages has none yet: it gets the one in use.
+session.subscribe((user) => {
+  if (user?.language) setLanguage(user.language, { remember: true });
+  else if (user) api('PATCH', '/api/me', { language: language() }).then((data) => session.set(data.user), () => {});
+});
+
+function translateFrame() {
+  document.getElementById('test-banner').textContent = t('banner.test');
+  document.getElementById('nav').setAttribute('aria-label', t('nav.main'));
+}
+
+subscribeLanguage(() => {
+  translateFrame();
+  renderNav();
+  refresh();
+});
+
+function languageMenu() {
+  const current = LANGUAGES.find((l) => l.code === language());
+  return h('div', { class: 'lang-wide' }, menuButton({
+    label: t('nav.languageMenu', { language: current.name }),
+    buttonClass: 'lang-button',
+    content: [icon('globe', 18), current.code.toUpperCase()],
+    items: () => LANGUAGES.map((l) => ({
+      label: l.name, lang: l.code, checked: l.code === language(), onSelect: () => chooseLanguage(l.code),
+    })),
+  }).el);
+}
+
+// On phones, the ☰ panel ends with the three languages side by side.
+function languageRow() {
+  return h('div', { class: 'nav-langs', role: 'group', 'aria-label': t('nav.language') },
+    LANGUAGES.map((l) => h('button', {
+      type: 'button', lang: l.code, 'aria-pressed': l.code === language() ? 'true' : 'false',
+      onclick: () => chooseLanguage(l.code),
+    }, l.name)));
+}
+
+// Top bar (ui/02): Modules (the gallery) and My modules, the language and
+// the account menu; on phones everything is in the ☰ panel.
 function renderNav() {
   const user = session.user;
   const path = location.pathname;
   const current = (href) => (href === '/modules' ? path === '/modules' : path === href) ? 'page' : null;
-  const links = [['/gallery', 'Modules'], ...(user ? [['/modules', 'My modules']] : [])];
+  const links = [['/gallery', t('nav.modules')], ...(user ? [['/modules', t('nav.myModules')]] : [])];
   const isAdmin = user?.roles.includes('admin');
 
   const menuToggle = h('button', {
     type: 'button', class: 'icon-btn nav-menu-button', 'aria-expanded': panelOpen ? 'true' : 'false',
-    'aria-label': panelOpen ? 'Close menu' : 'Open menu', 'aria-controls': 'nav-panel',
+    'aria-label': panelOpen ? t('nav.closeMenu') : t('nav.openMenu'), 'aria-controls': 'nav-panel',
   }, icon(panelOpen ? 'close' : 'menu', 22));
   menuToggle.addEventListener('click', () => {
     panelOpen = !panelOpen;
@@ -65,13 +125,15 @@ function renderNav() {
     links.map(([href, label]) => h('a', { href, 'aria-current': current(href) }, label)),
     user
       ? [
-          h('a', { href: `/u/${encodeURIComponent(user.id)}`, 'aria-current': current(`/u/${user.id}`) }, 'My profile'),
-          h('a', { href: '/account', 'aria-current': current('/account') }, 'Account'),
-          isAdmin ? h('a', { href: '/admin/members', 'aria-current': path.startsWith('/admin') ? 'page' : null }, 'Admin') : null,
+          h('a', { href: `/u/${encodeURIComponent(user.id)}`, 'aria-current': current(`/u/${user.id}`) }, t('nav.myProfile')),
+          h('a', { href: '/account', 'aria-current': current('/account') }, t('nav.account')),
+          isAdmin ? h('a', { href: '/admin/members', 'aria-current': path.startsWith('/admin') ? 'page' : null }, t('nav.admin')) : null,
           h('hr', { 'aria-hidden': 'true' }),
-          h('button', { type: 'button', onclick: doSignOut }, 'Sign out'),
+          h('button', { type: 'button', onclick: doSignOut }, t('common.signOut')),
         ]
-      : [siteSettings.signUpOpen ? h('a', { href: '/sign-up' }, 'Sign up') : null],
+      : [siteSettings.signUpOpen ? h('a', { href: '/sign-up' }, t('common.signUp')) : null],
+    h('hr', { 'aria-hidden': 'true' }),
+    languageRow(),
   );
   panel.addEventListener('click', (e) => {
     if (e.target.closest('a, button')) {
@@ -82,26 +144,27 @@ function renderNav() {
 
   const auth = user
     ? menuButton({
-        label: `Account menu for ${user.displayName}`,
+        label: t('nav.accountMenu', { name: user.displayName }),
         buttonClass: 'account-button',
         content: [h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(user.displayName)), user.displayName, icon('chevron-down', 16)],
         items: [
-          { label: 'My profile', href: `/u/${encodeURIComponent(user.id)}` },
-          { label: 'Account', href: '/account' },
-          ...(isAdmin ? [{ label: 'Admin', href: '/admin/members' }] : []),
+          { label: t('nav.myProfile'), href: `/u/${encodeURIComponent(user.id)}` },
+          { label: t('nav.account'), href: '/account' },
+          ...(isAdmin ? [{ label: t('nav.admin'), href: '/admin/members' }] : []),
           'separator',
-          { label: 'Sign out', onSelect: doSignOut },
+          { label: t('common.signOut'), onSelect: doSignOut },
         ],
       }).el
     : h('div', { class: 'nav-auth' },
-        h('a', { href: `/sign-in${path === '/' || path.startsWith('/sign') ? '' : `?next=${encodeURIComponent(path)}`}`, class: 'btn btn-secondary' }, 'Sign in'),
-        siteSettings.signUpOpen ? h('a', { href: '/sign-up', class: 'btn wide-only' }, 'Sign up') : null,
+        h('a', { href: `/sign-in${path === '/' || path.startsWith('/sign') ? '' : `?next=${encodeURIComponent(path)}`}`, class: 'btn btn-secondary' }, t('common.signIn')),
+        siteSettings.signUpOpen ? h('a', { href: '/sign-up', class: 'btn wide-only' }, t('common.signUp')) : null,
       );
 
   nav.replaceChildren(
     h('a', { href: '/', class: 'brand' }, logo(), h('span', {}, 'Brick Layout Manager')),
     h('div', { class: 'nav-links' }, links.map(([href, label]) => h('a', { href, class: 'nav-link', 'aria-current': current(href) }, label))),
     h('span', { class: 'nav-spacer' }),
+    languageMenu(),
     auth,
     menuToggle,
     panel,
@@ -110,6 +173,7 @@ function renderNav() {
 
 session.subscribe(renderNav);
 subscribeSettings(renderNav); // e.g. sign-up closed while the page is open
+translateFrame();
 document.addEventListener('routechange', () => {
   panelOpen = false;
   renderNav();

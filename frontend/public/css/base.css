@@ -139,6 +139,28 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-weight: 700;
 }
 
+/* Language (rule 84): a menu in the top bar on wide screens, a row of three
+   buttons at the end of the phone menu. */
+.lang-wide { display: none; flex-shrink: 0; }
+.lang-button {
+  height: var(--tap);
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--c-text-2);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lang-button:hover { background: var(--c-surface-muted); color: var(--c-text); }
+.nav-langs { display: flex; gap: 4px; }
+.nav-panel .nav-langs button { flex: 1; justify-content: center; font-size: var(--fs-md); }
+.nav-panel .nav-langs [aria-pressed="true"] { background: var(--c-surface-muted); font-weight: 700; }
+
 .nav-menu-button { display: flex; }
 
 /* The phone menu: a panel under the top bar. */
@@ -177,6 +199,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .brand svg { width: 32px; height: 32px; }
   .nav-links { display: flex; }
   .nav-auth .wide-only { display: flex; }
+  .lang-wide { display: block; }
   .account-button { display: flex; }
   .nav-menu-button, .nav-panel { display: none !important; }
 }

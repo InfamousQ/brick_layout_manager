@@ -5,6 +5,7 @@
 
 import { api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { t } from '../../core/i18n.js';
 import { createHistory } from '../../core/history.js';
 import { navigate, setLeaveGuard } from '../../core/router.js';
 import { createAutosave } from '../../core/save.js';
@@ -18,20 +19,20 @@ import {
 import { colourPicker, recentColours, rememberColour } from '../../ui/colour-picker.js';
 import { confirmDialog } from '../../ui/dialog.js';
 import { icon } from '../../ui/icons.js';
-import { countText, visibilityBadge } from '../../ui/module-card.js';
+import { visibilityBadge } from '../../ui/module-card.js';
 import { showToast } from '../../ui/toast.js';
-import { copyModuleLink } from '../my-modules.js';
+import { copyModuleLink, deleteModuleText } from '../my-modules.js';
 import { showChangedElsewhere } from './changed-elsewhere.js';
 import { openDetailsSheet } from './details-sheet.js';
 import { createGrid } from './grid.js';
 import { renderPlateList } from './plate-list.js';
 
 const SAVE_TEXT = {
-  saved: 'Saved',
-  saving: 'Saving…',
-  retrying: 'Not saved – retrying',
-  error: 'Not saved',
-  conflict: 'Not saved',
+  saved: 'editor.saved',
+  saving: 'editor.saving',
+  retrying: 'editor.retrying',
+  error: 'editor.notSaved',
+  conflict: 'editor.notSaved',
 };
 
 const finePointer = () => window.matchMedia('(pointer: fine)').matches;
@@ -46,22 +47,22 @@ export function mount(root, { id }) {
   let alive = true;
   let teardown = () => {};
 
-  const status = h('p', { class: 'muted', role: 'status' }, 'Loading…');
+  const status = h('p', { class: 'muted', role: 'status' }, t('common.loading'));
   root.append(h('div', { class: 'editor-message' }, status));
 
   api('GET', `/api/modules/${encodeURIComponent(id)}`)
     .then(({ module }) => {
       if (!alive) return;
       if (module.owner.id !== user.id) {
-        showMessage('Only the owner can edit this module', h('a', { href: `/m/${encodeURIComponent(id)}` }, 'View the module'));
+        showMessage(t('editor.onlyOwner'), h('a', { href: `/m/${encodeURIComponent(id)}` }, t('editor.viewModule')));
         return;
       }
       teardown = build(root, module);
     })
     .catch((err) => {
       if (!alive) return;
-      showMessage(err.status === 404 ? 'Module not found' : 'Something went wrong',
-        err.status === 404 ? h('a', { href: '/modules' }, 'Go to My modules') : err.message);
+      showMessage(err.status === 404 ? t('moduleView.notFoundTitle') : t('common.somethingWrong'),
+        err.status === 404 ? h('a', { href: '/modules' }, t('editor.goMyModules')) : err.message);
     });
 
   function showMessage(title, body) {
@@ -103,7 +104,7 @@ function build(root, loaded) {
     onSaved: (res) => {
       base = res.module.updatedAt;
       store.set({ visibility: res.module.visibility });
-      if (res.madeHidden) showToast('The module is empty, so it’s now hidden.');
+      if (res.madeHidden) showToast(t('editor.madeHidden'));
     },
     onStatus: (saveStatus, saveMessage) => store.set({ saveStatus, saveMessage }),
     onConflict: () => {
@@ -242,7 +243,7 @@ function build(root, loaded) {
 
   // --- Header, toolbar, hint ---------------------------------------------------------
 
-  const back = h('a', { href: '/modules', class: 'icon-btn', 'aria-label': 'Back to My modules' }, icon('chevron-left', 22));
+  const back = h('a', { href: '/modules', class: 'icon-btn', 'aria-label': t('editor.back') }, icon('chevron-left', 22));
   back.addEventListener('click', async (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -263,14 +264,14 @@ function build(root, loaded) {
   // pressed again, it stops drawing.
   const drawBtn = h('button', { type: 'button', class: 'draw-new', 'aria-pressed': 'false' });
   drawBtn.addEventListener('click', () => setDrawing(!get().drawing));
-  const undoBtn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Undo' }, icon('undo', 22));
-  const redoBtn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Redo' }, icon('redo', 22));
+  const undoBtn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('editor.undo') }, icon('undo', 22));
+  const redoBtn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('editor.redo') }, icon('redo', 22));
   undoBtn.addEventListener('click', undo);
   redoBtn.addEventListener('click', redo);
 
   const hintText = h('span', { class: 'ed-hint-text' });
   const hintColour = h('span', { class: 'ed-hint-colour' });
-  const cancelBtn = h('button', { type: 'button', class: 'btn btn-secondary ed-cancel' }, 'Cancel');
+  const cancelBtn = h('button', { type: 'button', class: 'btn btn-secondary ed-cancel' }, t('common.cancel'));
   cancelBtn.addEventListener('click', () => setDrawing(false));
 
   const listEl = h('ul', { class: 'plate-list' });
@@ -285,10 +286,10 @@ function build(root, loaded) {
         h('div', { class: 'ed-hint' }, hintText, hintColour, cancelBtn),
         grid.el,
       ),
-      h('section', { class: 'ed-panel', 'aria-label': 'Plates' },
+      h('section', { class: 'ed-panel', 'aria-label': t('editor.plates') },
         h('div', { class: 'ed-panel-head' },
-          h('h2', {}, 'Plates ', countEl),
-          h('span', { class: 'ed-panel-note' }, 'Top of list is drawn on top'),
+          h('h2', {}, `${t('editor.plates')} `, countEl),
+          h('span', { class: 'ed-panel-note' }, t('editor.topOnTop')),
         ),
         listScroll,
       ),
@@ -301,26 +302,29 @@ function build(root, loaded) {
   function hint(s) {
     const fine = finePointer();
     if (s.drawing) {
-      if (!s.pendingCorner) return fine ? 'Click the first corner, or drag out the plate' : 'Tap the first corner of the new plate';
-      return 'Tap the opposite corner – the same stud again makes 1 × 1';
+      if (!s.pendingCorner) return t(fine ? 'editor.hintFirstCornerMouse' : 'editor.hintFirstCorner');
+      return t('editor.hintSecondCorner');
     }
-    if (s.selectedId) return fine ? 'Drag a corner, or edit the values' : 'Drag a corner handle, or edit the values below';
-    return s.module.plates.length ? 'Tap a plate to select it' : 'Choose Draw new plate to add the first one';
+    if (s.selectedId) return t(fine ? 'editor.hintSelectedMouse' : 'editor.hintSelected');
+    return t(s.module.plates.length ? 'editor.hintSelect' : 'editor.hintEmpty');
   }
 
   function renderChrome(s) {
     const m = s.module;
-    const shownName = m.name || 'Untitled module';
+    const shownName = m.name || t('common.untitledModule');
+    const size = t('size.studs', { width: m.width, height: m.height });
     nameText.textContent = shownName;
-    document.title = `${shownName} – Brick Layout Manager`;
-    subText.replaceChildren(`${m.width} × ${m.height} studs · `, visibilityBadge(s.visibility));
-    titleBtn.setAttribute('aria-label', `${shownName}, ${m.width} × ${m.height} studs, ${s.visibility === 'public' ? 'public' : 'hidden'}. Module details`);
+    document.title = t('common.pageTitle', { name: shownName });
+    subText.replaceChildren(`${size} · `, visibilityBadge(s.visibility));
+    titleBtn.setAttribute('aria-label', t(s.visibility === 'public' ? 'editor.titlePublic' : 'editor.titleHidden', { name: shownName, size }));
 
-    saveLabel.textContent = s.saveStatus === 'error' && s.saveMessage ? `Not saved – ${s.saveMessage}` : SAVE_TEXT[s.saveStatus];
+    saveLabel.textContent = s.saveStatus === 'error' && s.saveMessage
+      ? t('editor.notSavedBecause', { reason: s.saveMessage })
+      : t(SAVE_TEXT[s.saveStatus]);
     saveLabel.dataset.status = s.saveStatus;
 
     drawBtn.setAttribute('aria-pressed', s.drawing ? 'true' : 'false');
-    drawBtn.replaceChildren(...(s.drawing ? [icon('close'), 'Cancel drawing'] : [icon('draw'), 'Draw new plate']));
+    drawBtn.replaceChildren(...(s.drawing ? [icon('close'), t('editor.cancelDrawing')] : [icon('draw'), t('editor.drawNew')]));
     undoBtn.disabled = !history.canUndo;
     redoBtn.disabled = !history.canRedo;
 
@@ -342,7 +346,7 @@ function build(root, loaded) {
     const focusId = document.activeElement?.id;
     if (s.drawing) {
       drawColourBox.replaceChildren(colourPicker({
-        title: 'Colour for new plates', value: s.drawColour, idPrefix: 'draw',
+        title: t('editor.drawColour'), value: s.drawColour, idPrefix: 'draw',
         onPick: (key) => store.set({ drawColour: key }),
       }));
       drawColourBox.hidden = false;
@@ -353,7 +357,7 @@ function build(root, loaded) {
     }
     renderPlateList(listEl, s, actions);
     if (!s.module.plates.length) {
-      listEl.append(h('li', { class: 'muted plate-empty' }, s.drawing ? 'Tap two corners on the grid.' : 'No plates yet.'));
+      listEl.append(h('li', { class: 'muted plate-empty' }, s.drawing ? t('editor.tapTwoCorners') : t('editor.noPlates')));
     }
     if (focusId && document.activeElement?.id !== focusId) document.getElementById(focusId)?.focus();
     // Selecting on the grid scrolls the list to the row (ui/02).
@@ -389,7 +393,7 @@ function build(root, loaded) {
       },
       setVisibility: async (visibility) => {
         // The server checks the saved plates (rule 64), so save first.
-        if (!(await autosave.flush())) throw new Error('The latest changes aren’t saved yet. Try again in a moment.');
+        if (!(await autosave.flush())) throw new Error(t('editor.notSavedYet'));
         const { module } = await api('PUT', `/api/modules/${id}/visibility`, { visibility });
         store.set({ visibility: module.visibility });
       },
@@ -397,8 +401,8 @@ function build(root, loaded) {
       deleteModule: async () => {
         const m = get().module;
         const ok = await confirmDialog({
-          title: `Delete “${m.name || 'Untitled module'}”?`,
-          text: `The module and its ${countText(m.plates.length, 'plate', 'plates')} are deleted permanently.`,
+          title: t('myModules.deleteTitle', { name: m.name || t('common.untitledModule') }),
+          text: deleteModuleText(m),
         });
         if (!ok) return false;
         autosave.stop();
@@ -453,8 +457,7 @@ function build(root, loaded) {
 
   // --- Leaving with unsaved changes (rule 16) -----------------------------------------
 
-  const unsavedQuestion = 'Your latest changes aren’t saved yet. Leave anyway?';
-  setLeaveGuard(() => !autosave.pending() || window.confirm(unsavedQuestion));
+  setLeaveGuard(() => !autosave.pending() || window.confirm(t('editor.leaveUnsaved')));
   function onBeforeUnload(e) {
     if (autosave.pending()) {
       e.preventDefault();

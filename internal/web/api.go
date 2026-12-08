@@ -75,6 +75,7 @@ type credentials struct {
 	Email       string `json:"email"`
 	DisplayName string `json:"displayName"`
 	Password    string `json:"password"`
+	Language    string `json:"language"` // sign-up only: the language the page was in (rule 84)
 }
 
 func (a *api) signUp(w http.ResponseWriter, r *http.Request) {
@@ -97,6 +98,10 @@ func (a *api) signUp(w http.ResponseWriter, r *http.Request) {
 		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", errs)
 		return
 	}
+	lang := in.Language // an unknown one isn't worth refusing a sign-up for
+	if !domain.IsLanguage(lang) {
+		lang = domain.DefaultLanguage
+	}
 	// Counted only with valid input, so typing mistakes don't use up the limit;
 	// checked before hashing, so a flood costs no CPU or memory.
 	attempt, err := a.limiter.signUpAttempt(ctx, r, email)
@@ -110,18 +115,18 @@ func (a *api) signUp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, err := a.store.CreateUser(ctx, db.NewUser{
-		ID: auth.NewID("u"), Email: email, DisplayName: name, PasswordHash: hash,
+		ID: auth.NewID("u"), Email: email, DisplayName: name, PasswordHash: hash, Language: lang,
 	})
 	switch {
 	case errors.Is(err, db.ErrEmailTaken):
-		writeFieldErrors(w, http.StatusConflict, "already_in_use", domain.FieldErrors{"email": "An account with this email already exists."})
+		writeFieldErrors(w, http.StatusConflict, "already_in_use", domain.Field("email", domain.ErrEmailTaken))
 		return
 	case errors.Is(err, db.ErrDisplayNameTaken):
 		// Display names are public, so trying another reveals nothing: given
 		// back, so a person looking for a free name isn't locked out. (A taken
 		// email stays counted: that limit stops testing which emails have accounts.)
 		attempt.refund(ctx)
-		writeFieldErrors(w, http.StatusConflict, "already_in_use", domain.FieldErrors{"displayName": "This display name is taken."})
+		writeFieldErrors(w, http.StatusConflict, "already_in_use", domain.Field("displayName", domain.ErrDisplayNameTaken))
 		return
 	case err != nil:
 		attempt.refund(ctx) // our failure, not the person's: they may try again
@@ -232,7 +237,15 @@ func meJSON(u db.User) map[string]any {
 	return map[string]any{
 		"id": u.ID, "email": u.Email, "displayName": u.DisplayName, "roles": u.Roles,
 		"emailConfirmed": u.EmailConfirmed, "bio": u.Bio, "websiteUrl": u.WebsiteURL,
+		"language": nullIfEmpty(u.Language), // null: not chosen yet (rule 84)
 	}
+}
+
+func nullIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 func (a *api) getMe(w http.ResponseWriter, r *http.Request) {
@@ -250,11 +263,12 @@ func (a *api) updateMe(w http.ResponseWriter, r *http.Request) {
 		DisplayName *string `json:"displayName"`
 		Bio         *string `json:"bio"`
 		WebsiteURL  *string `json:"websiteUrl"`
+		Language    *string `json:"language"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	name, bio, website := u.DisplayName, u.Bio, u.WebsiteURL
+	name, bio, website, lang := u.DisplayName, u.Bio, u.WebsiteURL, u.Language
 	if in.DisplayName != nil {
 		name = domain.NormalizeDisplayName(*in.DisplayName)
 	}
@@ -264,14 +278,21 @@ func (a *api) updateMe(w http.ResponseWriter, r *http.Request) {
 	if in.WebsiteURL != nil {
 		website = strings.TrimSpace(*in.WebsiteURL)
 	}
-	if errs := domain.ValidateProfile(name, bio, website); len(errs) > 0 {
+	errs := domain.ValidateProfile(name, bio, website)
+	if in.Language != nil {
+		lang = *in.Language
+		if !domain.IsLanguage(lang) {
+			errs["language"] = *domain.ErrLanguage
+		}
+	}
+	if len(errs) > 0 {
 		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", errs)
 		return
 	}
-	user, err := a.store.UpdateProfile(r.Context(), u.ID, name, bio, website)
+	user, err := a.store.UpdateProfile(r.Context(), u.ID, name, bio, website, lang)
 	switch {
 	case errors.Is(err, db.ErrDisplayNameTaken):
-		writeFieldErrors(w, http.StatusConflict, "already_in_use", domain.FieldErrors{"displayName": "This display name is taken."})
+		writeFieldErrors(w, http.StatusConflict, "already_in_use", domain.Field("displayName", domain.ErrDisplayNameTaken))
 		return
 	case err != nil:
 		a.serverError(w, err)
@@ -331,7 +352,7 @@ func (a *api) gallery(w http.ResponseWriter, r *http.Request) {
 func (a *api) profile(w http.ResponseWriter, r *http.Request) {
 	p, err := a.store.Profile(r.Context(), chi.URLParam(r, "id"))
 	if errors.Is(err, db.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "not_found", "No such member.")
+		writeErrorCode(w, http.StatusNotFound, "not_found", "member_not_found", "No such member.", nil)
 		return
 	}
 	if err != nil {
@@ -353,7 +374,7 @@ func (a *api) module(w http.ResponseWriter, r *http.Request) {
 	v := viewer(r)
 	// A module the viewer may not see looks exactly like a missing one (rule 49).
 	if errors.Is(err, db.ErrNotFound) || !domain.CanView(v, m.OwnerID, m.OwnerStatus, m.Visibility) {
-		writeError(w, http.StatusNotFound, "not_found", "Module not found.")
+		writeErrorCode(w, http.StatusNotFound, "not_found", "module_not_found", "Module not found.", nil)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"module": moduleJSON(m, domain.ShowNotes(v, m.OwnerID))})
@@ -369,7 +390,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 		if errors.As(err, &tooBig) {
 			writeError(w, http.StatusRequestEntityTooLarge, "too_large", "The request is over the 1 MiB limit.")
 		} else {
-			writeError(w, http.StatusBadRequest, "invalid_input", "The request isn't valid JSON.")
+			writeErrorCode(w, http.StatusBadRequest, "invalid_input", "invalid_json", "The request isn't valid JSON.", nil)
 		}
 		return false
 	}
@@ -378,7 +399,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 func writeFieldErrors(w http.ResponseWriter, status int, kind string, fields domain.FieldErrors) {
 	writeJSON(w, status, map[string]any{"error": map[string]any{
-		"kind": kind, "message": "Please check the highlighted fields.", "fields": fields,
+		"kind": kind, "code": "check_fields", "message": "Please check the highlighted fields.", "fields": fields,
 	}})
 }
 

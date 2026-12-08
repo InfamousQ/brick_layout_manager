@@ -43,6 +43,7 @@ type User struct {
 	Roles          []string
 	Status         string
 	EmailConfirmed bool
+	Language       string // interface language, "en", "fi" or "sv"; "" if not chosen yet (rule 84)
 	CreatedAt      time.Time
 }
 
@@ -56,12 +57,12 @@ func (u User) HasRole(role string) bool {
 }
 
 const userColumns = `u.id, u.email, u.display_name, coalesce(u.password_hash, ''), u.bio, u.website_url,
-	u.roles, u.status, u.email_confirmed, u.created_at`
+	u.roles, u.status, u.email_confirmed, coalesce(u.language, ''), u.created_at`
 
 func scanUser(row pgx.Row, extra ...any) (User, error) {
 	var u User
 	dest := append([]any{&u.ID, &u.Email, &u.DisplayName, &u.PasswordHash, &u.Bio, &u.WebsiteURL,
-		&u.Roles, &u.Status, &u.EmailConfirmed, &u.CreatedAt}, extra...)
+		&u.Roles, &u.Status, &u.EmailConfirmed, &u.Language, &u.CreatedAt}, extra...)
 	err := row.Scan(dest...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, ErrNotFound
@@ -87,6 +88,7 @@ type NewUser struct {
 	ID, Email, DisplayName, PasswordHash string
 	Status                               string // "" = active
 	EmailConfirmed                       bool
+	Language                             string // "" = not chosen yet (demo accounts)
 }
 
 // CreateUser inserts a member and logs the sign-up (rule 66). The first
@@ -111,10 +113,10 @@ func (s *Store) CreateUser(ctx context.Context, n NewUser) (User, error) {
 		}
 		var err error
 		u, err = scanUser(tx.QueryRow(ctx, `
-			INSERT INTO users AS u (id, email, display_name, password_hash, roles, status, email_confirmed)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)
+			INSERT INTO users AS u (id, email, display_name, password_hash, roles, status, email_confirmed, language)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, nullif($8, ''))
 			RETURNING `+userColumns,
-			n.ID, n.Email, n.DisplayName, n.PasswordHash, roles, n.Status, n.EmailConfirmed))
+			n.ID, n.Email, n.DisplayName, n.PasswordHash, roles, n.Status, n.EmailConfirmed, n.Language))
 		if err != nil {
 			return err
 		}
@@ -145,12 +147,13 @@ func (s *Store) SetPasswordHash(ctx context.Context, userID, hash string) error 
 	return err
 }
 
-// UpdateProfile changes what a member can edit on their own profile (rule 65).
-func (s *Store) UpdateProfile(ctx context.Context, userID, displayName, bio, websiteURL string) (User, error) {
+// UpdateProfile changes what a member can edit on their own profile (rule
+// 65) and their interface language (rule 84).
+func (s *Store) UpdateProfile(ctx context.Context, userID, displayName, bio, websiteURL, language string) (User, error) {
 	u, err := scanUser(s.pool.QueryRow(ctx, `
-		UPDATE users AS u SET display_name = $2, bio = $3, website_url = $4
+		UPDATE users AS u SET display_name = $2, bio = $3, website_url = $4, language = nullif($5, '')
 		WHERE u.id = $1
-		RETURNING `+userColumns, userID, displayName, bio, websiteURL))
+		RETURNING `+userColumns, userID, displayName, bio, websiteURL, language))
 	return u, uniqueViolation(err)
 }
 

@@ -8,24 +8,23 @@
 
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
+import { formatDate, t } from '../core/i18n.js';
 import { navigate } from '../core/router.js';
 import { loadSession, session } from '../core/session.js';
 import { updateSettings } from '../core/settings.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { dotsIcon, icon } from '../ui/icons.js';
 import { menuButton } from '../ui/menu.js';
-import { countText } from '../ui/module-card.js';
 import { showToast } from '../ui/toast.js';
 
 const TABS = [
-  ['members', 'Members'],
-  ['settings', 'Settings'],
+  ['members', 'admin.tabMembers'],
+  ['settings', 'admin.tabSettings'],
 ];
 
-const ROLE_NAMES = { admin: 'Admin', coordinator: 'Display coordinator' };
+const ROLE_NAMES = { admin: 'admin.roleAdmin', coordinator: 'admin.roleCoordinator' };
 
 const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0].toUpperCase()).join('');
-const dateText = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export function mount(root, params) {
   const user = session.user;
@@ -38,11 +37,11 @@ export function mount(root, params) {
     return;
   }
   const tab = params.tab;
-  if (!user.roles.includes('admin') || !TABS.some(([t]) => t === tab)) {
+  if (!user.roles.includes('admin') || !TABS.some(([name]) => name === tab)) {
     root.append(
       h('div', { class: 'narrow panel auth' },
-        h('h1', {}, 'Page not found'),
-        h('p', {}, h('a', { href: '/' }, 'Go to the front page')),
+        h('h1', {}, t('common.pageNotFound')),
+        h('p', {}, h('a', { href: '/' }, t('admin.frontPage'))),
       ),
     );
     return;
@@ -52,10 +51,10 @@ export function mount(root, params) {
   const body = h('div', { class: 'admin-body' });
   root.append(
     h('div', { class: 'page-head' },
-      h('div', {}, h('h1', {}, 'Admin'), h('p', {}, 'Members and settings for the whole site.')),
+      h('div', {}, h('h1', {}, t('admin.title')), h('p', {}, t('admin.intro'))),
     ),
-    h('nav', { class: 'tabs', 'aria-label': 'Admin sections' },
-      TABS.map(([t, label]) => h('a', { href: `/admin/${t}`, 'aria-current': t === tab ? 'page' : null }, label)),
+    h('nav', { class: 'tabs', 'aria-label': t('admin.sections') },
+      TABS.map(([name, label]) => h('a', { href: `/admin/${name}`, 'aria-current': name === tab ? 'page' : null }, t(label))),
     ),
     body,
   );
@@ -88,7 +87,7 @@ function membersTab(body, state) {
   let searchTimer = null;
   state.cleanups.push(() => clearTimeout(searchTimer));
 
-  const search = h('input', { type: 'search', placeholder: 'Name or email', 'aria-label': 'Search members' });
+  const search = h('input', { type: 'search', placeholder: t('admin.searchPlaceholder'), 'aria-label': t('admin.searchLabel') });
   search.addEventListener('input', () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
@@ -97,8 +96,8 @@ function membersTab(body, state) {
     }, 250);
   });
   const list = h('ul', { class: 'rows member-rows' });
-  const status = h('p', { class: 'muted', role: 'status' }, 'Loading…');
-  const more = h('button', { type: 'button', class: 'btn btn-secondary load-more', hidden: true }, 'Load more');
+  const status = h('p', { class: 'muted', role: 'status' }, t('common.loading'));
+  const more = h('button', { type: 'button', class: 'btn btn-secondary load-more', hidden: true }, t('common.loadMore'));
   more.addEventListener('click', () => load({ reset: false }));
 
   async function load({ reset }) {
@@ -113,7 +112,7 @@ function membersTab(body, state) {
       else list.append(...rows);
       more.hidden = data.nextOffset == null;
       if (data.nextOffset != null) offset = data.nextOffset;
-      status.textContent = list.children.length ? '' : q ? `No members match “${q}”.` : 'No members yet.';
+      status.textContent = list.children.length ? '' : q ? t('admin.noMatch', { q }) : t('admin.noMembers');
       status.hidden = list.children.length > 0;
     } catch (err) {
       if (!state.alive || id !== loadId) return; // a newer search has taken over
@@ -128,7 +127,7 @@ function membersTab(body, state) {
     const self = m.id === session.user?.id;
     const blocked = m.status === 'blocked';
     const has = (role) => m.roles.includes(role);
-    const label = `${m.displayName}${self ? ' (you)' : ''}`;
+    const label = self ? t('admin.you', { name: m.displayName }) : m.displayName;
 
     async function change(body, done) {
       try {
@@ -143,65 +142,66 @@ function membersTab(body, state) {
     }
 
     async function toggleRole(role) {
-      const name = ROLE_NAMES[role];
+      const name = { name: m.displayName };
       if (has(role)) {
         if (self && role === 'admin') {
           const ok = await confirmDialog({
-            title: 'Remove your own admin role?',
-            text: 'You lose access to the admin panel at once. Another admin can give it back.',
-            confirmLabel: 'Remove',
+            title: t('admin.removeOwnAdminTitle'),
+            text: t('admin.removeOwnAdminText'),
+            confirmLabel: t('admin.remove'),
           });
           if (!ok) return;
         }
-        change({ roles: m.roles.filter((r) => r !== role) }, `${m.displayName} is no longer ${name === 'Admin' ? 'an admin' : 'a display coordinator'}.`);
+        change({ roles: m.roles.filter((r) => r !== role) },
+          t(role === 'admin' ? 'admin.noLongerAdmin' : 'admin.noLongerCoordinator', name));
       } else {
         if (role === 'admin') {
           const ok = await confirmDialog({
-            title: `Make “${m.displayName}” an admin?`,
-            text: 'Admins can block members, change anyone’s roles and change the site’s settings.',
-            confirmLabel: 'Make admin',
+            title: t('admin.makeAdminTitle', name),
+            text: t('admin.makeAdminText'),
+            confirmLabel: t('admin.makeAdmin'),
             danger: false,
           });
           if (!ok) return;
         }
-        change({ roles: [...m.roles, role] }, `${m.displayName} is now ${role === 'admin' ? 'an admin' : 'a display coordinator'}.`);
+        change({ roles: [...m.roles, role] }, t(role === 'admin' ? 'admin.nowAdmin' : 'admin.nowCoordinator', name));
       }
     }
 
     async function toggleBlock() {
       if (blocked) {
-        change({ status: 'active' }, `${m.displayName} is unblocked.`);
+        change({ status: 'active' }, t('admin.unblocked', { name: m.displayName }));
         return;
       }
       const ok = await confirmDialog({
-        title: self ? 'Block your own account?' : `Block “${m.displayName}”?`,
-        text: `${self ? 'You are' : 'They are'} signed out everywhere and can’t sign in. Public modules are hidden from everyone but admins until the account is unblocked.`,
-        confirmLabel: 'Block',
+        title: self ? t('admin.blockSelfTitle') : t('admin.blockTitle', { name: m.displayName }),
+        text: self ? t('admin.blockSelfText') : t('admin.blockText'),
+        confirmLabel: t('admin.block'),
       });
-      if (ok) change({ status: 'blocked' }, `${m.displayName} is blocked.`);
+      if (ok) change({ status: 'blocked' }, t('admin.blocked', { name: m.displayName }));
     }
 
     const menu = menuButton({
-      label: `Actions for ${m.displayName}`,
+      label: t('admin.actionsFor', { name: m.displayName }),
       content: dotsIcon(),
       items: () => [
-        ...(blocked ? [] : [{ label: 'View profile', icon: 'external', href: `/u/${encodeURIComponent(m.id)}` }, 'separator']),
-        { label: has('admin') ? 'Remove admin role' : 'Make admin', icon: 'lock', onSelect: () => toggleRole('admin') },
+        ...(blocked ? [] : [{ label: t('admin.viewProfile'), icon: 'external', href: `/u/${encodeURIComponent(m.id)}` }, 'separator']),
+        { label: has('admin') ? t('admin.removeAdmin') : t('admin.makeAdmin'), icon: 'lock', onSelect: () => toggleRole('admin') },
         {
-          label: has('coordinator') ? 'Remove display coordinator role' : 'Make display coordinator',
+          label: has('coordinator') ? t('admin.removeCoordinator') : t('admin.makeCoordinator'),
           icon: 'check', onSelect: () => toggleRole('coordinator'),
         },
         'separator',
         blocked
-          ? { label: 'Unblock', icon: 'check', onSelect: toggleBlock }
-          : { label: 'Block', icon: 'close', danger: true, onSelect: toggleBlock },
+          ? { label: t('admin.unblock'), icon: 'check', onSelect: toggleBlock }
+          : { label: t('admin.block'), icon: 'close', danger: true, onSelect: toggleBlock },
       ],
     });
 
     const badges = [
-      ...['admin', 'coordinator'].filter(has).map((r) => h('span', { class: 'badge badge-role' }, ROLE_NAMES[r])),
-      blocked ? h('span', { class: 'badge badge-blocked' }, 'Blocked') : null,
-      m.emailConfirmed ? null : h('span', { class: 'badge badge-hidden' }, 'Email not confirmed'),
+      ...['admin', 'coordinator'].filter(has).map((r) => h('span', { class: 'badge badge-role' }, t(ROLE_NAMES[r]))),
+      blocked ? h('span', { class: 'badge badge-blocked' }, t('admin.badgeBlocked')) : null,
+      m.emailConfirmed ? null : h('span', { class: 'badge badge-hidden' }, t('admin.badgeUnconfirmed')),
     ].filter(Boolean);
 
     const row = h('li', { class: `row-card member-row${blocked ? ' locked' : ''}` },
@@ -211,7 +211,7 @@ function membersTab(body, state) {
           h('span', { class: 'row-title' }, label),
           h('span', { class: 'row-meta member-email' }, m.email),
           badges.length ? h('span', { class: 'row-meta' }, badges) : null,
-          h('span', { class: 'row-meta' }, `${countText(m.modules, 'module', 'modules')} · Joined ${dateText(m.createdAt)}`),
+          h('span', { class: 'row-meta' }, t('admin.joined', { modules: t('count.modules', { count: m.modules }), date: formatDate(m.createdAt) })),
         ),
       ),
       menu.el,
@@ -230,7 +230,7 @@ function membersTab(body, state) {
 
 function settingsTab(body, state) {
   const signUpSwitch = h('button', { type: 'button', role: 'switch', class: 'switch', 'aria-labelledby': 'setting-sign-up', disabled: true });
-  const signUpText = h('span', { class: 'field-hint' }, 'Loading…');
+  const signUpText = h('span', { class: 'field-hint' }, t('common.loading'));
   const signUpError = h('p', { class: 'field-error', role: 'alert', hidden: true });
   const client = h('dl', { class: 'facts' });
   const clientNotice = h('div', { class: 'notice', hidden: true });
@@ -240,24 +240,20 @@ function settingsTab(body, state) {
     updateSettings({ signUpOpen: open });
     signUpSwitch.setAttribute('aria-checked', open ? 'true' : 'false');
     signUpSwitch.disabled = false;
-    signUpText.textContent = open
-      ? 'Open: anyone can create an account.'
-      : 'Closed: no one can create an account. Members can still sign in, and the Sign up links are hidden.';
+    signUpText.textContent = open ? t('admin.signUpOpenText') : t('admin.signUpClosedText');
 
     const c = data.client;
     const fact = (term, value) => [h('dt', {}, term), h('dd', {}, value || '–')];
     client.replaceChildren(
-      ...fact('Your address as the server sees it', c.address),
-      ...fact('Read from', !c.header ? 'the connection (CLIENT_IP_HEADER isn’t set)'
-        : c.headerOK ? `${c.header} header (CLIENT_IP_HEADER)` : `the connection (nothing readable in ${c.header})`),
-      ...fact('Connection address', c.remoteAddr),
+      ...fact(t('admin.factAddress'), c.address),
+      ...fact(t('admin.factFrom'), !c.header ? t('admin.fromUnset')
+        : c.headerOK ? t('admin.fromHeader', { header: c.header }) : t('admin.fromUnreadable', { header: c.header })),
+      ...fact(t('admin.factConnection'), c.remoteAddr),
       ...fact('X-Forwarded-For', c.xForwardedFor),
       ...fact('X-Real-IP', c.xRealIp),
     );
     clientNotice.replaceChildren(icon('warning'),
-      h('span', {}, c.header
-        ? `Your request has no readable address in the ${c.header} header, so the connection’s address is used. Every visitor may then share one address, and the rate limits apply to all of them together. If another header above shows your own address, set CLIENT_IP_HEADER to its name in the app’s environment settings.`
-        : 'CLIENT_IP_HEADER isn’t set, so every visitor may share one address and the rate limits apply to all of them together. If one of the headers above shows your own address, set CLIENT_IP_HEADER to its name in the app’s environment settings.'));
+      h('span', {}, c.header ? t('admin.noticeUnreadable', { header: c.header }) : t('admin.noticeUnset')));
     clientNotice.hidden = Boolean(c.header) && c.headerOK;
   }
 
@@ -269,7 +265,7 @@ function settingsTab(body, state) {
       const data = await api('PATCH', '/api/admin/settings', { signUpOpen: open });
       if (!state.alive) return;
       show(data);
-      showToast(open ? 'Sign-up is open.' : 'Sign-up is closed.');
+      showToast(open ? t('admin.signUpNowOpen') : t('admin.signUpNowClosed'));
     } catch (err) {
       signUpError.textContent = err.message;
       signUpError.hidden = false;
@@ -279,17 +275,17 @@ function settingsTab(body, state) {
 
   body.append(
     h('section', { class: 'panel settings-section', 'aria-labelledby': 'settings-accounts' },
-      h('h2', { id: 'settings-accounts' }, 'Accounts'),
+      h('h2', { id: 'settings-accounts' }, t('admin.accounts')),
       h('div', { class: 'switch-row' },
-        h('span', { class: 'switch-text' }, h('span', { class: 'field-label', id: 'setting-sign-up' }, 'Sign-up open'), signUpText),
+        h('span', { class: 'switch-text' }, h('span', { class: 'field-label', id: 'setting-sign-up' }, t('admin.signUpOpen')), signUpText),
         signUpSwitch,
       ),
       signUpError,
-      h('p', { class: 'field-hint' }, 'While the site has no accounts, sign-up stays possible, so the first account (the admin) can always be made.'),
+      h('p', { class: 'field-hint' }, t('admin.firstAccount')),
     ),
     h('section', { class: 'panel settings-section', 'aria-labelledby': 'settings-limits' },
-      h('h2', { id: 'settings-limits' }, 'Visitor addresses'),
-      h('p', { class: 'field-hint' }, 'Sign-up and sign-in are limited per visitor address. This is what the server sees of your own request.'),
+      h('h2', { id: 'settings-limits' }, t('admin.visitorAddresses')),
+      h('p', { class: 'field-hint' }, t('admin.addressesIntro')),
       clientNotice,
       client,
     ),

@@ -3,10 +3,11 @@
 // is confirmed (Enter or leaving the field).
 
 import { h } from '../core/dom.js';
+import { t } from '../core/i18n.js';
 
 export function stepper({ id, label, value, min, max, onChange }) {
-  const dec = h('button', { type: 'button', id: `${id}-dec`, 'aria-label': `Decrease ${label}` }, '−');
-  const inc = h('button', { type: 'button', id: `${id}-inc`, 'aria-label': `Increase ${label}` }, '+');
+  const dec = h('button', { type: 'button', id: `${id}-dec`, 'aria-label': t('stepper.decrease', { label }) }, '−');
+  const inc = h('button', { type: 'button', id: `${id}-inc`, 'aria-label': t('stepper.increase', { label }) }, '+');
   const input = h('input', {
     id, type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off', value: String(value),
   });
