@@ -13,9 +13,10 @@
 import { h } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
 import { colourHex, EMPTY_HEX } from '../../model/colours.js';
-import { clampPan, cornerPoints, fitView, nearestStud, rulerStep, studAt, zoomAt } from '../../model/geometry.js';
+import { clampPan, cornerPoints, fitView, nearestStud, studAt, zoomAt } from '../../model/geometry.js';
 import { findPlate, plateFromCorners } from '../../model/module.js';
 import { drawPlates } from '../../render/plates.js';
+import { drawRuler } from '../../render/rulers.js';
 import { drawStuds, studMask } from '../../render/studs.js';
 import { icon } from '../../ui/icons.js';
 
@@ -227,64 +228,14 @@ export function createGrid({ getState, onTap, onDragStart, onDragMove, onDragEnd
 
   function drawRulers(m, sel) {
     const dpr = window.devicePixelRatio || 1;
-    const step = rulerStep(view.scale);
-    const label = (n) => n === 1 || n % step === 0;
-
-    for (const [cv, horizontal] of [[top, true], [left, false]]) {
-      const ctx = cv.getContext('2d');
-      const len = horizontal ? size.w : size.h;
-      const thick = horizontal ? RULER_TOP : RULER_LEFT;
-      const o = horizontal ? view.ox : view.oy;
-      const count = horizontal ? m.width : m.height;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, horizontal ? len : thick, horizontal ? thick : len);
-
-      // The selected plate's start and end (ui/01).
-      if (sel) {
-        const a = o + ((horizontal ? sel.x : sel.y) - 1) * view.scale;
-        const b = a + (horizontal ? sel.width : sel.height) * view.scale;
-        ctx.fillStyle = 'rgba(232, 116, 12, 0.18)';
-        if (horizontal) ctx.fillRect(a, 0, b - a, thick);
-        else ctx.fillRect(0, a, thick, b - a);
-        ctx.fillStyle = SELECT;
-        for (const p of [a, b]) {
-          if (horizontal) ctx.fillRect(p - 1, 0, 2, thick);
-          else ctx.fillRect(0, p - 1, thick, 2);
-        }
-      }
-
-      ctx.fillStyle = '#5C6066';
-      ctx.strokeStyle = '#C9CBCF';
-      ctx.font = '10px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const first = Math.max(1, Math.floor(-o / view.scale));
-      const last = Math.min(count, Math.ceil((len - o) / view.scale) + 1);
-      ctx.beginPath();
-      for (let n = first; n <= last; n++) {
-        const start = o + (n - 1) * view.scale;
-        if (view.scale >= 4 || n % step === 1) {
-          const tick = n % 8 === 1 ? thick * 0.45 : thick * 0.25;
-          if (horizontal) {
-            ctx.moveTo(Math.round(start) + 0.5, thick);
-            ctx.lineTo(Math.round(start) + 0.5, thick - tick);
-          } else {
-            ctx.moveTo(thick, Math.round(start) + 0.5);
-            ctx.lineTo(thick - tick, Math.round(start) + 0.5);
-          }
-        }
-        if (label(n)) {
-          const mid = start + view.scale / 2;
-          if (horizontal) ctx.fillText(String(n), mid, thick / 2 - 1);
-          else ctx.fillText(String(n), thick / 2 - 2, mid);
-        }
-      }
-      ctx.stroke();
-      ctx.fillStyle = '#E3E4E6';
-      if (horizontal) ctx.fillRect(0, thick - 1, len, 1);
-      else ctx.fillRect(thick - 1, 0, 1, len);
-    }
+    drawRuler(top, {
+      horizontal: true, length: size.w, thick: RULER_TOP, offset: view.ox, scale: view.scale, count: m.width, dpr,
+      mark: sel ? { start: sel.x, size: sel.width } : null,
+    });
+    drawRuler(left, {
+      horizontal: false, length: size.h, thick: RULER_LEFT, offset: view.oy, scale: view.scale, count: m.height, dpr,
+      mark: sel ? { start: sel.y, size: sel.height } : null,
+    });
   }
 
   // --- Pointer input -------------------------------------------------------------

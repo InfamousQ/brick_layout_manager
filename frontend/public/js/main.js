@@ -11,7 +11,10 @@ import * as admin from './screens/admin.js';
 import * as editor from './screens/editor/editor.js';
 import * as gallery from './screens/gallery.js';
 import * as home from './screens/home.js';
+import * as layoutEditor from './screens/layout-editor/layout-editor.js';
+import * as layoutView from './screens/layout-view.js';
 import * as moduleView from './screens/module-view.js';
+import * as myLayouts from './screens/my-layouts.js';
 import * as myModules from './screens/my-modules.js';
 import * as notFound from './screens/not-found.js';
 import * as profile from './screens/profile.js';
@@ -27,8 +30,12 @@ setLanguage(initialLanguage());
 
 addRoute('/', home);
 addRoute('/gallery', gallery);
+addRoute('/gallery/layouts', gallery);
 addRoute('/modules', myModules);
 addRoute('/modules/:id/edit', editor);
+addRoute('/layouts', myLayouts);
+addRoute('/layouts/:id/edit', layoutEditor);
+addRoute('/l/:id', layoutView);
 addRoute('/sign-in', signIn);
 addRoute('/sign-up', signUp);
 addRoute('/account', account);
@@ -103,13 +110,13 @@ function languageRow() {
     }, l.name)));
 }
 
-// Top bar (ui/02): Modules (the gallery) and My modules, the language and
+// Top bar (ui/02): Layouts and Modules (the public lists), the language and
 // the account menu; on phones everything is in the ☰ panel.
 function renderNav() {
   const user = session.user;
   const path = location.pathname;
-  const current = (href) => (href === '/modules' ? path === '/modules' : path === href) ? 'page' : null;
-  const links = [['/gallery', t('nav.modules')], ...(user ? [['/modules', t('nav.myModules')]] : [])];
+  const current = (href) => (path === href ? 'page' : null);
+  const links = [['/gallery/layouts', t('nav.layouts')], ['/gallery', t('nav.modules')]];
   const isAdmin = user?.roles.includes('admin');
 
   const menuToggle = h('button', {

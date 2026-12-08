@@ -1,4 +1,4 @@
-// Package seed fills an empty database with demo members and modules. It
+// Package seed fills an empty database with demo members, modules and layouts. It
 // runs only in test mode (tech/04); the demo password is public on purpose.
 package seed
 
@@ -9,6 +9,7 @@ import (
 
 	"github.com/InfamousQ/brick_layout_manager/internal/auth"
 	"github.com/InfamousQ/brick_layout_manager/internal/db"
+	"github.com/InfamousQ/brick_layout_manager/internal/domain"
 )
 
 // DemoPassword is the password of every demo account (test servers only).
@@ -33,6 +34,7 @@ type demoModule struct {
 	owner, name, visibility, description, projectURL string
 	width, height                                    int
 	hoursAgo                                         int
+	copies                                           int // 0 here means the default, 1 (rule 94)
 	plates                                           []plate
 }
 
@@ -96,7 +98,7 @@ var modules = []demoModule{
 		},
 	},
 	{
-		owner: "ben", name: "Straight road", visibility: "public", width: 32, height: 16, hoursAgo: 6,
+		owner: "ben", name: "Straight road", visibility: "public", width: 32, height: 16, hoursAgo: 6, copies: 4,
 		description: "A plain straight road. I bring four of these.",
 		plates: concat([]plate{
 			{X: 1, Y: 1, Width: 32, Height: 16, Colour: "medium-stone-grey", Note: "Sidewalks"},
@@ -137,7 +139,7 @@ var modules = []demoModule{
 		},
 	},
 	{
-		owner: "anna", name: "Farm field", visibility: "public", width: 32, height: 32, hoursAgo: 48,
+		owner: "anna", name: "Farm field", visibility: "public", width: 32, height: 32, hoursAgo: 48, copies: 2,
 		description: "Rows of crops and a red barn.",
 		plates: concat([]plate{
 			{X: 1, Y: 1, Width: 32, Height: 32, Colour: "reddish-brown", Note: "Soil"},
@@ -155,6 +157,45 @@ var modules = []demoModule{
 	{
 		owner: "bob", name: "Spam module", visibility: "public", width: 8, height: 8, hoursAgo: 0,
 		plates: []plate{{X: 1, Y: 1, Width: 8, Height: 8, Colour: "bright-purple"}},
+	},
+}
+
+type demoItem struct {
+	kind, name     string // a demo module's or layout's name
+	x, y, rotation int
+}
+
+type demoLayout struct {
+	owner, name, visibility, description string
+	width, height, hoursAgo              int
+	items                                []demoItem
+}
+
+// Layouts, inner ones first so the outer ones can place them (rules 85–93).
+// Town centre places Ben's one Corner shop twice and the club layout Anna's
+// two Farm fields three times, so both show the copies warning (rule 94).
+var layouts = []demoLayout{
+	{
+		owner: "ben", name: "Town centre", visibility: "public", width: 96, height: 48, hoursAgo: 2,
+		description: "The shops and the park, with the road in front.",
+		items: []demoItem{
+			{"module", "Corner shop", 1, 1, 0}, {"module", "Town park", 33, 1, 0}, {"module", "Corner shop", 65, 1, 90},
+			{"module", "Straight road", 1, 33, 0}, {"module", "Straight road", 33, 33, 0}, {"module", "Straight road", 65, 33, 0},
+		},
+	},
+	{
+		owner: "anna", name: "Club layout 2027", visibility: "public", width: 160, height: 96, hoursAgo: 1,
+		description: "Our plan for the 2027 club show: the station, Ben's town centre and the countryside.",
+		items: []demoItem{
+			{"module", "Train station", 1, 1, 0}, {"module", "Farm field", 65, 1, 0}, {"module", "River bend", 97, 1, 0},
+			{"layout", "Town centre", 1, 33, 0}, {"module", "Farm field", 97, 33, 0}, {"module", "Farm field", 129, 33, 90},
+			{"module", "River bend", 113, 65, 180},
+		},
+	},
+	// Hidden: only Ben (and admins) can open it.
+	{
+		owner: "ben", name: "Draft", visibility: "hidden", width: 64, height: 32, hoursAgo: 0,
+		items: []demoItem{{"module", "Secret project", 1, 1, 0}, {"module", "Straight road", 17, 1, 0}},
 	},
 }
 
@@ -180,19 +221,43 @@ func Run(ctx context.Context, store *db.Store, log *slog.Logger) error {
 		ids[d.key] = u.ID
 	}
 	now := time.Now()
+	type placed struct {
+		id            string
+		width, height int
+	}
+	byName := map[string]placed{}
 	for _, d := range modules {
 		for i := range d.plates {
 			d.plates[i].Studs = true
 		}
+		id := auth.NewID("m")
+		byName["module "+d.name] = placed{id, d.width, d.height}
 		err := store.InsertModule(ctx, db.Module{
-			ID: auth.NewID("m"), OwnerID: ids[d.owner], Name: d.name, Width: d.width, Height: d.height,
+			ID: id, OwnerID: ids[d.owner], Name: d.name, Width: d.width, Height: d.height,
 			Visibility: d.visibility, Description: d.description, ProjectURL: d.projectURL,
-			Plates: d.plates, BaseStuds: true, UpdatedAt: now.Add(-time.Duration(d.hoursAgo) * time.Hour),
+			Plates: d.plates, BaseStuds: true, Copies: max(d.copies, 1), UpdatedAt: now.Add(-time.Duration(d.hoursAgo) * time.Hour),
 		})
 		if err != nil {
 			return err
 		}
 	}
-	log.Info("demo data added", "users", len(users), "modules", len(modules), "password", DemoPassword)
+	for _, d := range layouts {
+		l := db.Layout{
+			ID: auth.NewID("l"), OwnerID: ids[d.owner], Name: d.name, Width: d.width, Height: d.height,
+			Visibility: d.visibility, Description: d.description, Copies: 1, UpdatedAt: now.Add(-time.Duration(d.hoursAgo) * time.Hour),
+		}
+		for _, it := range d.items {
+			p := byName[it.kind+" "+it.name]
+			l.Items = append(l.Items, db.LayoutItem{
+				LayoutItem: domain.LayoutItem{Kind: it.kind, Ref: p.id, X: it.x, Y: it.y, Rotation: it.rotation},
+				LastName:   it.name, LastWidth: p.width, LastHeight: p.height,
+			})
+		}
+		if err := store.InsertLayout(ctx, l); err != nil {
+			return err
+		}
+		byName["layout "+d.name] = placed{l.ID, d.width, d.height}
+	}
+	log.Info("demo data added", "users", len(users), "modules", len(modules), "layouts", len(layouts), "password", DemoPassword)
 	return nil
 }

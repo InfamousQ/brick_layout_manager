@@ -1,7 +1,8 @@
 // Front page (ui/02; Claude Design "LEGO Layout Manager – Front page", phase 1
-// parts). Visitors get the introduction, members a welcome with New module;
-// both see the recently changed public modules. Events and displays come in
-// a later phase.
+// parts). Visitors get the introduction, members a welcome; both see the
+// recently changed public layouts first (rule 93), then the modules, each
+// heading with Browse all and, for members, New layout / New module. Events
+// and displays come in a later phase.
 
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
@@ -9,7 +10,9 @@ import { t } from '../core/i18n.js';
 import { session } from '../core/session.js';
 import { siteSettings } from '../core/settings.js';
 import { icon } from '../ui/icons.js';
+import { recentLayoutRow } from '../ui/layout-card.js';
 import { recentRow } from '../ui/module-card.js';
+import { openNewLayoutDialog } from '../ui/new-layout-dialog.js';
 import { openNewModuleDialog } from '../ui/new-module-dialog.js';
 import { moduleCanvas } from '../render/module-canvas.js';
 
@@ -43,8 +46,6 @@ function intro() {
 
 function welcome(user) {
   const summary = h('p', {}, ' ');
-  const newBtn = h('button', { type: 'button', class: 'btn btn-lg' }, icon('plus', 20), t('common.newModule'));
-  newBtn.addEventListener('click', openNewModuleDialog);
   api('GET', '/api/modules')
     .then(({ modules }) => {
       const pub = modules.filter((m) => m.visibility === 'public').length;
@@ -59,29 +60,56 @@ function welcome(user) {
       h('h1', { id: 'welcome-title' }, t('home.welcome', { name: user.displayName })),
       summary,
     ),
-    newBtn,
+  );
+}
+
+// A section heading with Browse all and, for members, a New … button.
+function sectionHead(id, title, browseHref, newLabel, onNew) {
+  let newBtn = null;
+  if (newLabel) {
+    newBtn = h('button', { type: 'button', class: 'btn' }, icon('plus', 18), newLabel);
+    newBtn.addEventListener('click', onNew);
+  }
+  return h('div', { class: 'section-head' },
+    h('h2', { id }, title),
+    h('div', { class: 'section-actions' }, h('a', { href: browseHref }, t('home.browseAll')), newBtn),
   );
 }
 
 export function mount(root) {
   let alive = true;
   const user = session.user;
+  const layoutList = h('ul', { class: 'rows' });
+  const layoutStatus = h('p', { class: 'muted', role: 'status' }, t('common.loading'));
   const list = h('ul', { class: 'rows' });
   const status = h('p', { class: 'muted', role: 'status' }, t('common.loading'));
 
   root.append(
     h('div', { class: 'home' },
       user ? welcome(user) : intro(),
+      h('section', { 'aria-labelledby': 'recent-layouts-title' },
+        sectionHead('recent-layouts-title', t('home.recentLayouts'), '/gallery/layouts', user && t('layouts.new'), openNewLayoutDialog),
+        layoutList,
+        layoutStatus,
+      ),
       h('section', { 'aria-labelledby': 'recent-title' },
-        h('div', { class: 'section-head' },
-          h('h2', { id: 'recent-title' }, t('home.recent')),
-          h('a', { href: '/gallery' }, t('home.browseAll')),
-        ),
+        sectionHead('recent-title', t('home.recent'), '/gallery', user && t('common.newModule'), openNewModuleDialog),
         list,
         status,
       ),
     ),
   );
+
+  api('GET', '/api/gallery/layouts')
+    .then(({ layouts, library }) => {
+      if (!alive) return;
+      layoutList.replaceChildren(...layouts.slice(0, RECENT_COUNT).map((l) => recentLayoutRow(l, library)));
+      layoutStatus.textContent = layouts.length ? '' : t('common.none');
+      layoutStatus.hidden = layouts.length > 0;
+    })
+    .catch((err) => {
+      if (alive) layoutStatus.textContent = err.message;
+    });
 
   api('GET', '/api/gallery')
     .then(({ modules }) => {

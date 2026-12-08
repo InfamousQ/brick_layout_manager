@@ -533,6 +533,20 @@ func TestGalleryProfilesAndModules(t *testing.T) {
 		t.Errorf("nextOffset = %v", r.body["nextOffset"])
 	}
 
+	// Demo layouts (rule 93): public ones newest first, the hidden draft left out;
+	// the nested Town centre and its modules come with the library.
+	r = e.call(t, visitor, "GET", "/api/gallery/layouts", nil)
+	var layoutNames []string
+	for _, l := range r.body["layouts"].([]any) {
+		layoutNames = append(layoutNames, l.(map[string]any)["name"].(string))
+	}
+	if strings.Join(layoutNames, ", ") != "Club layout 2027, Town centre" || len(r.library("layouts")) != 1 || len(r.library("modules")) != 6 {
+		t.Errorf("layout gallery = %v, library %v", layoutNames, r.body["library"])
+	}
+	if strings.Contains(mustJSON(r.body), `"note"`) {
+		t.Error("layout gallery contains plate notes")
+	}
+
 	// Search by module name and by owner, ignoring case; wildcards are literal.
 	for q, want := range map[string]string{
 		"RIVER": "River bend", "ben builder": "Corner shop, Straight road", "%": "", "secret": "", "spam": "",

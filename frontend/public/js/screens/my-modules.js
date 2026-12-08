@@ -8,6 +8,7 @@ import { h } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { navigate } from '../core/router.js';
 import { session } from '../core/session.js';
+import { copiesText } from '../ui/copies-field.js';
 import { confirmDialog, dialogId, openDialog } from '../ui/dialog.js';
 import { dotsIcon, icon } from '../ui/icons.js';
 import { menuButton } from '../ui/menu.js';
@@ -139,7 +140,7 @@ export function mount(root) {
         thumbnail(m),
         h('span', { class: 'row-text' },
           h('span', { class: 'row-title' }, m.name),
-          h('span', { class: 'row-meta' }, `${sizeText(m)} · ${t('count.plates', { count: m.plates.length })}`),
+          h('span', { class: 'row-meta' }, [sizeText(m), t('count.plates', { count: m.plates.length }), copiesText(m)].filter(Boolean).join(' · ')),
           h('span', { class: 'row-meta' }, visibilityBadge(m.visibility)),
         ),
       ),

@@ -1,10 +1,13 @@
-// A member's public profile (rule 65): display name, bio, website, the number
-// of public modules and the modules themselves. Never the email (rule 42).
+// A member's public profile (rules 65, 93): display name, bio, website, the
+// number of public layouts and modules, and the layouts and modules
+// themselves – layouts first; the Layouts heading is there even when the
+// member has none. Never the email (rule 42).
 
 import { api } from '../core/api.js';
 import { externalLink, h } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { session } from '../core/session.js';
+import { layoutCard } from '../ui/layout-card.js';
 import { moduleCard } from '../ui/module-card.js';
 
 export function mount(root, { id }) {
@@ -14,14 +17,16 @@ export function mount(root, { id }) {
 
   (async () => {
     try {
-      const [{ profile }, gallery] = await Promise.all([
+      const [{ profile }, gallery, layouts] = await Promise.all([
         api('GET', `/api/profiles/${encodeURIComponent(id)}`),
         api('GET', `/api/gallery?owner=${encodeURIComponent(id)}`),
+        api('GET', `/api/gallery/layouts?owner=${encodeURIComponent(id)}`),
       ]);
       if (!alive) return;
       document.title = t('common.pageTitle', { name: profile.displayName });
       const own = session.user?.id === profile.id;
-      const count = t('count.publicModules', { count: profile.publicModules });
+      const count = `${t('count.publicLayouts', { count: profile.publicLayouts })} · ${t('count.publicModules', { count: profile.publicModules })}`;
+      const layoutCards = h('div', { class: 'cards' }, layouts.layouts.map((l) => layoutCard(l, layouts.library, { showOwner: false })));
       const cards = h('div', { class: 'cards' }, gallery.modules.map((m) => moduleCard(m, { showOwner: false })));
       root.replaceChildren(
         h('section', { class: 'panel profile-head' },
@@ -33,6 +38,9 @@ export function mount(root, { id }) {
             own ? h('a', { href: '/account' }, t('profile.edit')) : null,
           ),
         ),
+        h('div', { class: 'section-head' }, h('h2', {}, t('profile.layouts'))),
+        layouts.layouts.length ? layoutCards : h('p', { class: 'muted' }, t('common.none')),
+        layouts.nextOffset != null ? h('p', { class: 'muted' }, t('profile.showingRecent', { count: layouts.layouts.length })) : '',
         h('div', { class: 'section-head' }, h('h2', {}, t('profile.modules'))),
         gallery.modules.length ? cards : h('p', { class: 'muted' }, t('common.noPublicModules')),
         gallery.nextOffset != null ? h('p', { class: 'muted' }, t('profile.showingRecent', { count: gallery.modules.length })) : '',

@@ -159,18 +159,21 @@ func (s *Store) UpdateProfile(ctx context.Context, userID, displayName, bio, web
 
 type Profile struct {
 	ID, DisplayName, Bio, WebsiteURL string
-	PublicModules                    int
+	PublicModules, PublicLayouts     int
 }
 
-// Profile is a member's public page. Blocked members are "not found" (rule 65).
+// Profile is a member's public page with the number of public modules and
+// layouts it lists. Blocked members are "not found" (rules 65, 93).
 func (s *Store) Profile(ctx context.Context, userID string) (Profile, error) {
 	var p Profile
 	err := s.pool.QueryRow(ctx, `
 		SELECT u.id, u.display_name, u.bio, u.website_url,
-		       (SELECT count(*) FROM modules m WHERE m.owner_id = u.id AND m.visibility = 'public')
+		       (SELECT count(*) FROM modules m WHERE m.owner_id = u.id AND m.visibility = 'public'),
+		       (SELECT count(*) FROM layouts l WHERE l.owner_id = u.id AND l.visibility = 'public'
+		          AND EXISTS (SELECT 1 FROM layout_items li WHERE li.layout_id = l.id))
 		FROM users u
 		WHERE u.id = $1 AND u.status = 'active'`, userID,
-	).Scan(&p.ID, &p.DisplayName, &p.Bio, &p.WebsiteURL, &p.PublicModules)
+	).Scan(&p.ID, &p.DisplayName, &p.Bio, &p.WebsiteURL, &p.PublicModules, &p.PublicLayouts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -207,19 +210,20 @@ type Module struct {
 	Description, ProjectURL string
 	Plates                  []Plate
 	BaseStuds               bool // the uncovered area has studs (rule 83)
+	Copies                  int  // how many the owner has (rule 94)
 	OwnerID, OwnerName      string
 	OwnerStatus             string
 	CreatedAt, UpdatedAt    time.Time
 }
 
 const moduleColumns = `m.id, m.name, m.width, m.height, m.visibility, m.description, m.project_url,
-	m.plates, m.base_studs, u.id, u.display_name, u.status, m.created_at, m.updated_at`
+	m.plates, m.base_studs, m.copies, u.id, u.display_name, u.status, m.created_at, m.updated_at`
 
 func scanModule(row pgx.Row) (Module, error) {
 	var m Module
 	var plates []byte
 	err := row.Scan(&m.ID, &m.Name, &m.Width, &m.Height, &m.Visibility, &m.Description, &m.ProjectURL,
-		&plates, &m.BaseStuds, &m.OwnerID, &m.OwnerName, &m.OwnerStatus, &m.CreatedAt, &m.UpdatedAt)
+		&plates, &m.BaseStuds, &m.Copies, &m.OwnerID, &m.OwnerName, &m.OwnerStatus, &m.CreatedAt, &m.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return m, ErrNotFound
 	}
@@ -276,9 +280,9 @@ func (s *Store) InsertModule(ctx context.Context, m Module) error {
 	}
 	_, err = s.pool.Exec(ctx, `
 		INSERT INTO modules (id, owner_id, name, width, height, visibility, description, project_url,
-		                     plates, base_studs, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)`,
+		                     plates, base_studs, copies, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)`,
 		m.ID, m.OwnerID, m.Name, m.Width, m.Height, m.Visibility, m.Description, m.ProjectURL,
-		plates, m.BaseStuds, m.UpdatedAt)
+		plates, m.BaseStuds, m.Copies, m.UpdatedAt)
 	return err
 }

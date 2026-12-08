@@ -171,6 +171,24 @@ func (s *Store) SetVisibility(ctx context.Context, userID, id, visibility string
 	return m, err
 }
 
+// SetModuleCopies records how many copies the owner has (rule 94). Like a
+// visibility change it isn't an edit: "last changed" stays.
+func (s *Store) SetModuleCopies(ctx context.Context, userID, id string, copies int) (Module, error) {
+	var m Module
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := ownModuleForUpdate(ctx, tx, userID, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE modules SET copies = $2 WHERE id = $1`, id, copies); err != nil {
+			return err
+		}
+		var err error
+		m, err = moduleTx(ctx, tx, id)
+		return err
+	})
+	return m, err
+}
+
 // RenameModule changes only the name, from My modules (US-2.5). It is an
 // edit: an editor open elsewhere gets a conflict on its next save.
 func (s *Store) RenameModule(ctx context.Context, userID, id, name string) (Module, error) {
@@ -220,15 +238,21 @@ func (s *Store) DuplicateModule(ctx context.Context, userID, lang, id, newID str
 }
 
 // DeleteModule deletes the owner's module permanently, whatever its
-// visibility (rules 30, 46, 47).
+// visibility (rules 30, 46, 47). Layouts that place it keep a placeholder
+// with its name and size (rule 91).
 func (s *Store) DeleteModule(ctx context.Context, userID, id string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var name string
-		err := tx.QueryRow(ctx, `DELETE FROM modules WHERE id = $1 AND owner_id = $2 RETURNING name`, id, userID).Scan(&name)
+		var width, height int
+		err := tx.QueryRow(ctx, `DELETE FROM modules WHERE id = $1 AND owner_id = $2 RETURNING name, width, height`,
+			id, userID).Scan(&name, &width, &height)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
+			return err
+		}
+		if err := keepLastKnown(ctx, tx, "module", id, name, width, height); err != nil {
 			return err
 		}
 		return logModule(ctx, tx, userID, "deleted", id, name, "")
