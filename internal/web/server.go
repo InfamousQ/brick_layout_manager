@@ -79,6 +79,21 @@ func NewHandler(cfg Config) http.Handler {
 		middleware.GetHead, // HEAD requests are answered by the GET routes (apply.build's health check)
 	)
 
+	var a *api
+	if cfg.Store != nil {
+		limits := DefaultRateLimits
+		if cfg.RateLimits != nil {
+			limits = *cfg.RateLimits
+		}
+		a = &api{
+			store:    cfg.Store,
+			log:      cfg.Log,
+			sessions: newSessionManager(cfg.Store, cfg.SessionAbsolute, cfg.Log),
+			limiter:  &limiter{store: cfg.Store, log: cfg.Log, limits: limits, ipFrom: cfg.ClientIPHeader, now: cfg.RateLimitClock},
+			hashing:  make(hashSlots, HashSlots),
+		}
+	}
+
 	r.Route("/api", func(r chi.Router) {
 		r.Use(noStore)
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
@@ -89,21 +104,19 @@ func NewHandler(cfg Config) http.Handler {
 		})
 		// The health check skips the session lookup, so it answers even with a stale cookie.
 		r.Get("/health", healthHandler(cfg))
-		if cfg.Store != nil {
-			limits := DefaultRateLimits
-			if cfg.RateLimits != nil {
-				limits = *cfg.RateLimits
-			}
-			a := &api{
-				store:    cfg.Store,
-				log:      cfg.Log,
-				sessions: newSessionManager(cfg.Store, cfg.SessionAbsolute, cfg.Log),
-				limiter:  &limiter{store: cfg.Store, log: cfg.Log, limits: limits, ipFrom: cfg.ClientIPHeader, now: cfg.RateLimitClock},
-				hashing:  make(hashSlots, HashSlots),
-			}
+		if a != nil {
 			r.Group(a.routes)
 		}
 	})
+	if a != nil {
+		// The pictures of modules and layouts, next to their pages (rule 104).
+		// They need the session to know who is looking (rule 49).
+		r.Group(func(r chi.Router) {
+			r.Use(a.sessions.LoadAndSave, a.loadUser)
+			r.Get("/m/{id}.svg", a.moduleSVG)
+			r.Get("/l/{id}.svg", a.layoutSVG)
+		})
+	}
 	r.Handle("/*", staticHandler(cfg.FrontendDir))
 	return r
 }

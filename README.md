@@ -15,7 +15,8 @@ This repository is a proof of concept of the app written in Go, deployed to appl
 ```
 cmd/app/            main: starts the server (default) or runs the container health check
 internal/web/       HTTP layer: routes, API handlers, sessions, rate limits, middleware, static files
-internal/domain/    business rules without the database: validation, who may see what
+internal/domain/    business rules without the database: validation, who may see what, the colours
+internal/picture/   module and layout pictures as SVG files (/m/<id>.svg, /l/<id>.svg)
 internal/auth/      IDs, session limits, password hashing
 internal/db/        data layer: connection, migrations (migrations/*.sql), all SQL
 internal/seed/      demo data loaded into an empty database in test mode
@@ -23,7 +24,7 @@ frontend/public/    the static frontend
   js/core/          API client, session, router, store, undo history, autosave, language (i18n.js)
   js/i18n/          the interface texts: en.js (main), fi.js, sv.js – the same keys in each
   js/model/         pure functions: colours, module edits, grid geometry
-  js/render/        draws module pictures on a canvas
+  js/render/        draws module and layout pictures on a canvas; loads the server's SVG pictures
   js/ui/            shared components: dialogs, menus, colour picker, toasts
   js/screens/       one file per screen; editor/ holds the module editor
   css/              design tokens, base styles, components, per-screen styles

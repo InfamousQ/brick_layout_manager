@@ -70,5 +70,15 @@
 .contents-count { min-width: 2.5em; font-variant-numeric: tabular-nums; font-weight: 600; }
 .contents svg { color: var(--c-muted); }
 
+/* Highlighting in the layout view (rule 105): the rest of the picture fades. */
+.picture svg use, .picture svg [data-unavailable] { transition: opacity 0.15s; }
+.picture svg.is-highlighting use:not(.is-hl),
+.picture svg.is-highlighting [data-unavailable]:not(.is-hl) { opacity: 0.25; }
+.contents li { border-radius: var(--r-md); padding-right: 8px; }
+.contents li:has(.hl-btn):hover, .contents li.is-pinned { background: var(--c-select-soft); }
+.contents .hl-btn { width: 36px; height: 36px; margin: -4px 0; }
+.contents .hl-btn[aria-pressed="true"] { color: var(--c-select); }
+.contents .hl-btn[aria-pressed="true"] svg { color: inherit; }
+
 /* Profile: space between the Layouts section and the Modules heading */
 .profile-head ~ .cards + .section-head, .profile-head ~ .muted + .section-head { margin-top: 28px; }

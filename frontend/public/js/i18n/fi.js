@@ -112,6 +112,17 @@ export default {
   'moduleView.edit': 'Muokkaa',
   'moduleView.projectPage': 'Projektisivu',
 
+  // Share dialog (rule 104)
+  'share.button': 'Jaa',
+  'share.title': 'Jaa ”{name}”',
+  'share.pageLink': 'Sivun linkki',
+  'share.pictureLink': 'Kuva (SVG)',
+  'share.embed': 'Upota verkkosivulle',
+  'share.copy': 'Kopioi',
+  'share.copied': 'Kopioitu.',
+  'share.openPicture': 'Avaa kuva',
+  'share.hiddenNote': 'Vain sinä ja ylläpitäjät voitte avata nämä, kunnes se on julkinen.',
+
   // --- My modules ------------------------------------------------------------------
   'myModules.linkCopied': 'Linkki kopioitu.',
   'myModules.linkCopiedHidden': 'Linkki kopioitu. Vain sinä voit avata sen, kunnes moduuli on julkinen.',
@@ -372,6 +383,10 @@ export default {
   'layouts.notFoundTitle': 'Kokoonpanoa ei löytynyt',
   'layouts.notFoundText': 'Se on ehkä poistettu, tai se ei ole julkinen.',
   'layouts.contents': 'Sisältö',
+  'layouts.builders': 'Rakentajat',
+  'layouts.builderModules': { one: '{count} moduuli', other: '{count} moduulia' },
+  'layouts.showInPicture': 'Näytä {name} kuvassa',
+  'layouts.showBuilder': 'Näytä rakentajan {name} moduulit kuvassa',
 
   // Copies (rule 94)
   'copies.label': 'Kappaleita sinulla',
