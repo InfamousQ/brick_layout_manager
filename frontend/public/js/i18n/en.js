@@ -112,6 +112,17 @@ export default {
   'moduleView.edit': 'Edit',
   'moduleView.projectPage': 'Project page',
 
+  // Share dialog (rule 104)
+  'share.button': 'Share',
+  'share.title': 'Share “{name}”',
+  'share.pageLink': 'Page link',
+  'share.pictureLink': 'Picture (SVG)',
+  'share.embed': 'Embed on a website',
+  'share.copy': 'Copy',
+  'share.copied': 'Copied.',
+  'share.openPicture': 'Open picture',
+  'share.hiddenNote': 'Only you and admins can open these until it’s public.',
+
   // --- My modules ------------------------------------------------------------------
   'myModules.linkCopied': 'Link copied.',
   'myModules.linkCopiedHidden': 'Link copied. Only you can open this link until the module is public.',
@@ -372,6 +383,10 @@ export default {
   'layouts.notFoundTitle': 'Layout not found',
   'layouts.notFoundText': 'It may have been deleted, or it isn’t public.',
   'layouts.contents': 'Contents',
+  'layouts.builders': 'Builders',
+  'layouts.builderModules': { one: '{count} module', other: '{count} modules' },
+  'layouts.showInPicture': 'Show {name} in the picture',
+  'layouts.showBuilder': 'Show {name}’s modules in the picture',
 
   // Copies (rule 94)
   'copies.label': 'Copies you have',

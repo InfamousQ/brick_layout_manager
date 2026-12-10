@@ -8,21 +8,85 @@ import (
 	"unicode/utf8"
 )
 
-// ColourKeys are the 42 LEGO colours of spec/05, by the key stored in data
-// (rule 11). The frontend has the same list in js/model/colours.js;
-// TestColourKeysMatchFrontend keeps the two in step (tech/02, "one source").
-var ColourKeys = []string{
-	"white", "medium-stone-grey", "dark-stone-grey", "black",
-	"brick-yellow", "sand-yellow", "light-nougat", "nougat", "medium-nougat",
-	"reddish-brown", "dark-brown", "dark-orange",
-	"bright-red", "new-dark-red", "vibrant-coral", "reddish-orange", "bright-orange",
-	"flame-yellowish-orange", "bright-yellow", "cool-yellow",
-	"spring-yellowish-green", "bright-yellowish-green", "bright-green", "dark-green",
-	"earth-green", "olive-green", "sand-green",
-	"aqua", "bright-bluish-green", "medium-azur", "dark-azur", "light-royal-blue",
-	"medium-blue", "bright-blue", "sand-blue", "earth-blue",
-	"lavender", "medium-lavender", "medium-lilac", "bright-reddish-violet",
-	"bright-purple", "light-purple",
+// Colours are the 42 LEGO colours of spec/05 with the colour each is drawn
+// in, by the key stored in data (rule 11). The frontend has the same list in
+// js/model/colours.js; TestColoursMatchFrontend keeps the two in step
+// (tech/02, "one source").
+var Colours = []Colour{
+	{"white", "#F4F4F4"},
+	{"medium-stone-grey", "#969696"},
+	{"dark-stone-grey", "#646464"},
+	{"black", "#1B2A34"},
+	{"brick-yellow", "#B0A06F"},
+	{"sand-yellow", "#897D62"},
+	{"light-nougat", "#FFC995"},
+	{"nougat", "#BB805A"},
+	{"medium-nougat", "#AA7D55"},
+	{"reddish-brown", "#5F3109"},
+	{"dark-brown", "#372100"},
+	{"dark-orange", "#91501C"},
+	{"bright-red", "#B40000"},
+	{"new-dark-red", "#720E0F"},
+	{"vibrant-coral", "#FF698F"},
+	{"reddish-orange", "#CA4C0B"},
+	{"bright-orange", "#D67923"},
+	{"flame-yellowish-orange", "#FCAC00"},
+	{"bright-yellow", "#FAC80A"},
+	{"cool-yellow", "#FFEC6C"},
+	{"spring-yellowish-green", "#E2F99A"},
+	{"bright-yellowish-green", "#A5CA18"},
+	{"bright-green", "#58AB41"},
+	{"dark-green", "#00852B"},
+	{"earth-green", "#00451A"},
+	{"olive-green", "#77774E"},
+	{"sand-green", "#708E7C"},
+	{"aqua", "#D3F2EA"},
+	{"bright-bluish-green", "#069D9F"},
+	{"medium-azur", "#68C3E2"},
+	{"dark-azur", "#469BC3"},
+	{"light-royal-blue", "#9DC3F7"},
+	{"medium-blue", "#7396C8"},
+	{"bright-blue", "#1E5AA8"},
+	{"sand-blue", "#70819A"},
+	{"earth-blue", "#19325A"},
+	{"lavender", "#CDA4DE"},
+	{"medium-lavender", "#A06EB9"},
+	{"medium-lilac", "#441A91"},
+	{"bright-reddish-violet", "#901F76"},
+	{"bright-purple", "#D3359D"},
+	{"light-purple", "#FF9ECD"},
+}
+
+// Colour is one LEGO colour: its key and the #RRGGBB it's drawn in.
+type Colour struct{ Key, Hex string }
+
+// ColourKeys are the keys of Colours, in the same order.
+var ColourKeys = func() []string {
+	keys := make([]string, len(Colours))
+	for i, c := range Colours {
+		keys[i] = c.Key
+	}
+	return keys
+}()
+
+// EmptyHex is the colour of the area no plate covers: Black (rule 12).
+const EmptyHex = "#1B2A34"
+
+var colourHex = func() map[string]string {
+	m := make(map[string]string, len(Colours))
+	for _, c := range Colours {
+		m[c.Key] = c.Hex
+	}
+	return m
+}()
+
+// ColourHex is the colour a key is drawn in; unknown keys are magenta so
+// they stand out, as in the frontend.
+func ColourHex(key string) string {
+	if h, ok := colourHex[key]; ok {
+		return h
+	}
+	return "#FF00FF"
 }
 
 var colourSet = func() map[string]bool {

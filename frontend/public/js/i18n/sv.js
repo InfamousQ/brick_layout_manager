@@ -112,6 +112,17 @@ export default {
   'moduleView.edit': 'Redigera',
   'moduleView.projectPage': 'Projektsida',
 
+  // Share dialog (rule 104)
+  'share.button': 'Dela',
+  'share.title': 'Dela ”{name}”',
+  'share.pageLink': 'Länk till sidan',
+  'share.pictureLink': 'Bild (SVG)',
+  'share.embed': 'Bädda in på en webbplats',
+  'share.copy': 'Kopiera',
+  'share.copied': 'Kopierat.',
+  'share.openPicture': 'Öppna bilden',
+  'share.hiddenNote': 'Bara du och administratörer kan öppna dem tills den är offentlig.',
+
   // --- My modules ------------------------------------------------------------------
   'myModules.linkCopied': 'Länken har kopierats.',
   'myModules.linkCopiedHidden': 'Länken har kopierats. Bara du kan öppna den tills modulen är offentlig.',
@@ -372,6 +383,10 @@ export default {
   'layouts.notFoundTitle': 'Layouten hittades inte',
   'layouts.notFoundText': 'Den kan ha raderats, eller så är den inte offentlig.',
   'layouts.contents': 'Innehåll',
+  'layouts.builders': 'Byggare',
+  'layouts.builderModules': { one: '{count} modul', other: '{count} moduler' },
+  'layouts.showInPicture': 'Visa {name} i bilden',
+  'layouts.showBuilder': 'Visa {name}s moduler i bilden',
 
   // Copies (rule 94)
   'copies.label': 'Exemplar du har',

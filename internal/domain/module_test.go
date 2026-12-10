@@ -10,17 +10,29 @@ import (
 )
 
 // The API and the frontend must accept the same 42 colours (tech/02).
-func TestColourKeysMatchFrontend(t *testing.T) {
+func TestColoursMatchFrontend(t *testing.T) {
 	src, err := os.ReadFile("../../frontend/public/js/model/colours.js")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var js []string
-	for _, m := range regexp.MustCompile(`key: '([a-z-]+)'`).FindAllStringSubmatch(string(src), -1) {
-		js = append(js, m[1])
+	var js []Colour
+	for _, m := range regexp.MustCompile(`key: '([a-z-]+)'.*?hex: '(#[0-9A-F]{6})'`).FindAllStringSubmatch(string(src), -1) {
+		js = append(js, Colour{m[1], m[2]})
 	}
-	if len(ColourKeys) != 42 || !slices.Equal(js, ColourKeys) {
-		t.Fatalf("colour keys differ:\n go: %v\n js: %v", ColourKeys, js)
+	if len(Colours) != 42 || !slices.Equal(js, Colours) {
+		t.Fatalf("colours differ:\n go: %v\n js: %v", Colours, js)
+	}
+	if !slices.Equal(ColourKeys, func() []string {
+		k := make([]string, len(js))
+		for i, c := range js {
+			k[i] = c.Key
+		}
+		return k
+	}()) {
+		t.Fatal("ColourKeys don't follow Colours")
+	}
+	if ColourHex("black") != EmptyHex || !strings.Contains(string(src), "EMPTY_HEX = byKey.get('black').hex") {
+		t.Error("the empty colour isn't Black in both")
 	}
 }
 
