@@ -28,6 +28,9 @@ const WARN = '#C62828';
 const NOTE = '#1D5FD1'; // the accent colour: an item with layout notes
 const BACKDROP = '#ECEDEF';
 const MIN_SCALE = 0.02;
+const BASEPLATE = 32; // studs: a clear grid line at every 32 × 32 baseplate edge
+const BASEPLATE_LINE = 'rgba(27, 42, 52, 0.30)';
+const MINOR_LINE = 'rgba(27, 42, 52, 0.07)';
 
 export function createLayoutGrid({ getState, onTap, onDragStart, onDragMove, onDragEnd }) {
   const canvas = h('canvas', { class: 'grid-canvas layout-canvas' });
@@ -130,30 +133,34 @@ export function createLayoutGrid({ getState, onTap, onDragStart, onDragMove, onD
     const { scale: sc, ox, oy } = view;
     const W = l.width * sc;
     const H = l.height * sc;
-    // The layout's surface: no studs (ui/01), a faint line every 8 studs.
+    // The layout's surface: no studs (ui/01). A clear line every 32 studs –
+    // the 32 × 32 baseplate grid – and a faint one every 8 studs between them.
     ctx.fillStyle = SURFACE;
     ctx.fillRect(ox, oy, W, H);
-    const every = sc * 8 >= 6 ? 8 : sc * 64 >= 6 ? 64 : 0;
-    if (every) {
+    const gridLines = (every, colour) => {
       const x0 = Math.max(0, Math.ceil(-ox / sc / every) * every);
       const x1 = Math.min(l.width, (size.w - ox) / sc);
       const y0 = Math.max(0, Math.ceil(-oy / sc / every) * every);
       const y1 = Math.min(l.height, (size.h - oy) / sc);
-      ctx.strokeStyle = 'rgba(27, 42, 52, 0.08)';
+      ctx.strokeStyle = colour;
       ctx.lineWidth = 1;
       ctx.beginPath();
       for (let gx = x0; gx <= x1; gx += every) {
+        if (gx % BASEPLATE === 0 && every !== BASEPLATE) continue; // drawn as a baseplate line
         const px = Math.round(ox + gx * sc) + 0.5;
         ctx.moveTo(px, Math.max(0, oy));
         ctx.lineTo(px, Math.min(size.h, oy + H));
       }
       for (let gy = y0; gy <= y1; gy += every) {
+        if (gy % BASEPLATE === 0 && every !== BASEPLATE) continue;
         const py = Math.round(oy + gy * sc) + 0.5;
         ctx.moveTo(Math.max(0, ox), py);
         ctx.lineTo(Math.min(size.w, ox + W), py);
       }
       ctx.stroke();
-    }
+    };
+    if (sc * 8 >= 6) gridLines(8, MINOR_LINE);
+    if (sc * BASEPLATE >= 6) gridLines(BASEPLATE, BASEPLATE_LINE);
     ctx.strokeStyle = 'rgba(27, 42, 52, 0.35)';
     ctx.strokeRect(Math.round(ox) - 0.5, Math.round(oy) - 0.5, Math.round(W) + 1, Math.round(H) + 1);
 
