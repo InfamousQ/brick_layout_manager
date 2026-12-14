@@ -9,9 +9,9 @@
 // copy of a module or layout, or all of a builder's modules, at any depth
 // (rule 105, US-7.10).
 //
-// Below the contents come the layout notes by item (rule 98) – items with
-// notes carry a speech-bubble marker on the picture, which scrolls to them –
-// and the comments (rule 95).
+// Below the contents come the layouts this one is placed in, the layout
+// notes by item (rule 98) – items with notes carry a speech-bubble marker on
+// the picture, which scrolls to them – and the comments (rule 95).
 
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
@@ -22,6 +22,7 @@ import { layoutCanvas } from '../render/layout-canvas.js';
 import { loadPicture } from '../render/svg-picture.js';
 import { commentsSection } from '../ui/comment-thread.js';
 import { icon } from '../ui/icons.js';
+import { inLayoutsSection } from '../ui/in-layouts.js';
 import { layoutNotesSection } from '../ui/layout-notes.js';
 import { sizeText, visibilityBadge } from '../ui/module-card.js';
 import { layoutEditorHref } from '../ui/new-layout-dialog.js';
@@ -284,6 +285,7 @@ export function mount(root, { id }) {
               h('ul', { class: 'contents' }, builderRows(people, hl)),
             )
           : '',
+        inLayoutsSection({ kind: 'layout', id: l.id }),
         notes.el,
         commentsSection({ kind: 'layout', id: l.id, ownerId: l.owner.id }),
       );

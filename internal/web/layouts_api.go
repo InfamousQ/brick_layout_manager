@@ -354,6 +354,37 @@ func (a *api) deleteLayout(w http.ResponseWriter, r *http.Request) {
 
 // layoutChangeError writes the answer for a failed layout change and reports
 // whether there was one.
+func (a *api) moduleInLayouts(w http.ResponseWriter, r *http.Request) { a.inLayouts(w, r, "module") }
+func (a *api) layoutInLayouts(w http.ResponseWriter, r *http.Request) { a.inLayouts(w, r, "layout") }
+
+// inLayouts is "In layouts" on a module's or layout's page: the layouts that
+// place it themselves, each with how many times, most recently changed
+// first – only those the viewer may see, so a hidden layout isn't revealed
+// (rule 49).
+func (a *api) inLayouts(w http.ResponseWriter, r *http.Request, kind string) {
+	t, ok := a.visibleThing(w, r, kind)
+	if !ok {
+		return
+	}
+	list, err := a.store.LayoutsPlacing(r.Context(), kind, t.ID)
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	v := viewer(r)
+	out := make([]any, 0, len(list))
+	for _, p := range list {
+		if !domain.CanView(v, p.OwnerID, p.OwnerStatus, p.Visibility) {
+			continue
+		}
+		out = append(out, map[string]any{
+			"id": p.ID, "name": p.Name, "times": p.Times,
+			"owner": map[string]string{"id": p.OwnerID, "displayName": p.OwnerName},
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"layouts": out})
+}
+
 func (a *api) layoutChangeError(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:

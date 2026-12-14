@@ -387,6 +387,8 @@ export default {
   'layouts.builderModules': { one: '{count} modul', other: '{count} moduler' },
   'layouts.showInPicture': 'Visa {name} i bilden',
   'layouts.showBuilder': 'Visa {name}s moduler i bilden',
+  'inLayouts.title': 'Ingår i layouter',
+  'inLayouts.times': { one: 'placerad {count} gång', other: 'placerad {count} gånger' },
 
   // Copies (rule 94)
   'copies.label': 'Exemplar du har',

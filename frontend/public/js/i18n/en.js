@@ -387,6 +387,8 @@ export default {
   'layouts.builderModules': { one: '{count} module', other: '{count} modules' },
   'layouts.showInPicture': 'Show {name} in the picture',
   'layouts.showBuilder': 'Show {name}’s modules in the picture',
+  'inLayouts.title': 'In layouts',
+  'inLayouts.times': { one: 'placed {count} time', other: 'placed {count} times' },
 
   // Copies (rule 94)
   'copies.label': 'Copies you have',

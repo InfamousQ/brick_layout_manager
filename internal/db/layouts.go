@@ -184,6 +184,44 @@ func layoutWithItems(ctx context.Context, q queryer, id string) (Layout, error) 
 	return list[0], loadItems(ctx, q, list)
 }
 
+// Placing is a layout that places a module or layout, and how many times.
+type Placing struct {
+	Layout
+	Times int
+}
+
+// withExtra scans a row's leading columns as usual and the extra ones after
+// them into extra.
+type withExtra struct {
+	pgx.Row
+	extra []any
+}
+
+func (r withExtra) Scan(dest ...any) error { return r.Row.Scan(append(dest, r.extra...)...) }
+
+// LayoutsPlacing lists the layouts that place the given module or layout
+// ("module" or "layout") themselves – not through another layout – each with
+// how many times, most recently changed first, without their items. Nothing
+// is filtered: the API keeps those the viewer may see (rule 49).
+func (s *Store) LayoutsPlacing(ctx context.Context, kind, id string) ([]Placing, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT `+layoutColumns+`, p.times
+		FROM (SELECT layout_id, count(*) AS times FROM layout_items
+		      WHERE kind = $1 AND ref_id = $2 GROUP BY layout_id) p
+		JOIN layouts l ON l.id = p.layout_id
+		JOIN users u ON u.id = l.owner_id
+		ORDER BY l.updated_at DESC, l.id`, kind, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Placing, error) {
+		var p Placing
+		var err error
+		p.Layout, err = scanLayout(withExtra{r, []any{&p.Times}})
+		return p, err
+	})
+}
+
 // LayoutTree returns every layout reachable from the given ones through
 // their items, the given ones included, with their items, and every module
 // those items place. Nothing is filtered: the API decides what the viewer

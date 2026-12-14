@@ -42,6 +42,8 @@ func (a *api) routes(r chi.Router) {
 	r.Get("/modules/{id}/comments", a.moduleComments)
 	r.Get("/layouts/{id}/comments", a.layoutComments)
 	r.Get("/layouts/{id}/notes", a.layoutNotes)
+	r.Get("/modules/{id}/in-layouts", a.moduleInLayouts)
+	r.Get("/layouts/{id}/in-layouts", a.layoutInLayouts)
 
 	// Signed-in members only.
 	r.Group(func(r chi.Router) {

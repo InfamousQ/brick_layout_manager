@@ -387,6 +387,8 @@ export default {
   'layouts.builderModules': { one: '{count} moduuli', other: '{count} moduulia' },
   'layouts.showInPicture': 'Näytä {name} kuvassa',
   'layouts.showBuilder': 'Näytä rakentajan {name} moduulit kuvassa',
+  'inLayouts.title': 'Mukana kokoonpanoissa',
+  'inLayouts.times': { one: 'sijoitettu {count} kerran', other: 'sijoitettu {count} kertaa' },
 
   // Copies (rule 94)
   'copies.label': 'Kappaleita sinulla',
