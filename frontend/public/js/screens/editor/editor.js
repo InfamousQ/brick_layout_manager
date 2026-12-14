@@ -87,6 +87,7 @@ function build(root, loaded) {
     module: withIds(loaded),
     visibility: loaded.visibility,
     copies: loaded.copies ?? 1, // rule 94; saved on its own, not with the plates
+    commentsOn: loaded.commentsOn !== false, // rule 96; saved on its own too
     selectedId: null,
     drawing: false,          // "Draw new plate" is on; otherwise taps select (ui/02)
     pendingCorner: null,     // first corner while drawing
@@ -119,7 +120,8 @@ function build(root, loaded) {
     history.clear(); // US-3.13
     autosave.reset();
     store.set({
-      module: withIds(module), visibility: module.visibility, copies: module.copies ?? 1, selectedId: null, drawing: false,
+      module: withIds(module), visibility: module.visibility, copies: module.copies ?? 1, commentsOn: module.commentsOn !== false,
+      selectedId: null, drawing: false,
       pendingCorner: null, activeCorner: null, preview: null,
     });
     grid.fit();
@@ -401,6 +403,10 @@ function build(root, loaded) {
       setCopies: async (copies) => {
         const { module } = await api('PUT', `/api/modules/${id}/copies`, { copies });
         store.set({ copies: module.copies });
+      },
+      setCommentsOn: async (on) => {
+        const { module } = await api('PUT', `/api/modules/${id}/comments-on`, { on });
+        store.set({ commentsOn: module.commentsOn });
       },
       copyLink: () => copyModuleLink({ id: loaded.id, visibility: get().visibility }),
       deleteModule: async () => {

@@ -17,13 +17,14 @@ import {
 } from '../../model/layout.js';
 import { confirmDialog } from '../../ui/dialog.js';
 import { icon } from '../../ui/icons.js';
+import { openItemNotes } from '../../ui/layout-notes.js';
 import { visibilityBadge } from '../../ui/module-card.js';
 import { showToast } from '../../ui/toast.js';
 import { showChangedElsewhere } from '../editor/changed-elsewhere.js';
 import { copyLayoutLink, deleteLayoutText } from '../my-layouts.js';
 import { openAddPicker } from './add-picker.js';
 import { openLayoutDetails } from './details-sheet.js';
-import { renderItemList } from './item-list.js';
+import { itemName, renderItemList } from './item-list.js';
 import { createLayoutGrid } from './layout-grid.js';
 
 const SAVE_TEXT = {
@@ -82,12 +83,16 @@ function build(root, loaded, loadedLibrary, user) {
   const history = createHistory();
 
   const initial = withItemIds(loaded);
+  // How many layout notes are on each item (rule 98), for its row and marker.
+  const countsOf = (l) => new Map(l.items.map((it) => [it.id, it.notes ?? 0]));
   const store = createStore({
     layout: initial,
     library: loadedLibrary,
     problems: problems(initial, loadedLibrary),
     visibility: loaded.visibility,
     copies: loaded.copies ?? 1, // rule 94; saved on its own, not with the items
+    commentsOn: loaded.commentsOn !== false, // rule 96; saved on its own too
+    noteCounts: countsOf(initial),
     selectedId: null,
     preview: null,           // the layout while an item is dragged
     saveStatus: 'saved',
@@ -110,7 +115,11 @@ function build(root, loaded, loadedLibrary, user) {
     save: () => api('PUT', `/api/layouts/${id}`, { ...toSaved(get().layout), baseUpdatedAt: base }),
     onSaved: (res) => {
       base = res.layout.updatedAt;
-      set({ visibility: res.layout.visibility, library: mergeLibrary(get().library, res.library) });
+      set({
+        visibility: res.layout.visibility,
+        library: mergeLibrary(get().library, res.library),
+        noteCounts: new Map([...get().noteCounts, ...countsOf(res.layout)]),
+      });
     },
     onStatus: (saveStatus, saveMessage) => store.set({ saveStatus, saveMessage }),
     onConflict: () => {
@@ -123,7 +132,11 @@ function build(root, loaded, loadedLibrary, user) {
     base = layout.updatedAt;
     history.clear();
     autosave.reset();
-    set({ layout: withItemIds(layout), library, visibility: layout.visibility, copies: layout.copies ?? 1, selectedId: null, preview: null });
+    const l = withItemIds(layout);
+    set({
+      layout: l, library, visibility: layout.visibility, copies: layout.copies ?? 1, commentsOn: layout.commentsOn !== false,
+      noteCounts: countsOf(l), selectedId: null, preview: null,
+    });
     grid.fit();
   }
 
@@ -163,7 +176,28 @@ function build(root, loaded, loadedLibrary, user) {
       if (full) showToast(t('layouts.full'));
       if (copyId) commit(layout, { selectedId: copyId });
     },
-    remove: (iid) => commit(removeItem(get().layout, iid), { selectedId: null }),
+    remove: (iid) => {
+      // Its notes stay with the layout, under Removed from the layout (rule 100).
+      const n = get().noteCounts.get(iid) ?? 0;
+      commit(removeItem(get().layout, iid), { selectedId: null });
+      if (n) showToast(t('notes.removedToast', { count: n }));
+    },
+    // The item's layout notes (US-8.5). A note needs the item in the saved
+    // layout, so unsaved changes are saved first.
+    notes: async (iid) => {
+      if (!await autosave.flush()) {
+        showToast(t('notes.saveFirst'));
+        return;
+      }
+      const it = findItem(get().layout, iid);
+      if (!it) return;
+      openItemNotes({
+        layoutId: loaded.id, itemId: iid, title: itemName(it, get().library),
+        onCount: (n) => {
+          if (n !== (get().noteCounts.get(iid) ?? 0)) store.set({ noteCounts: new Map(get().noteCounts).set(iid, n) });
+        },
+      });
+    },
   };
 
   // Adding from the picker (US-7.3). Returns an error text, or null when added.
@@ -325,7 +359,9 @@ function build(root, loaded, loadedLibrary, user) {
     renderChrome(s);
     grid.redraw();
     // While dragging, only the grid changes.
-    if (s.layout !== prev.layout || s.library !== prev.library || s.selectedId !== prev.selectedId) renderList(s, prev);
+    if (s.layout !== prev.layout || s.library !== prev.library || s.selectedId !== prev.selectedId || s.noteCounts !== prev.noteCounts) {
+      renderList(s, prev);
+    }
   });
   renderChrome(get());
   renderList(get(), null);
@@ -347,6 +383,10 @@ function build(root, loaded, loadedLibrary, user) {
       setCopies: async (copies) => {
         const { layout } = await api('PUT', `/api/layouts/${id}/copies`, { copies });
         store.set({ copies: layout.copies });
+      },
+      setCommentsOn: async (on) => {
+        const { layout } = await api('PUT', `/api/layouts/${id}/comments-on`, { on });
+        store.set({ commentsOn: layout.commentsOn });
       },
       copyLink: () => copyLayoutLink({ id: loaded.id, visibility: get().visibility }),
       deleteLayout: async () => {

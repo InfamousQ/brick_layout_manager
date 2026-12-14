@@ -38,6 +38,7 @@ const SHAPES = {
   layout: [['rect', { x: 3, y: 5, width: 18, height: 14, rx: 2 }], p('M3 12h9M12 5v14')],
   rotate: [p('M20 12a8 8 0 1 1-2.34-5.66'), p('M20 4v5h-5')],
   share: [['circle', { cx: 18, cy: 5, r: 3 }], ['circle', { cx: 6, cy: 12, r: 3 }], ['circle', { cx: 18, cy: 19, r: 3 }], p('M8.6 13.5l6.8 4M15.4 6.5l-6.8 4')],
+  comment: [p('M4 5h16v11H10l-5 4v-4H4z')],
   external: [p('M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5')],
 };
 

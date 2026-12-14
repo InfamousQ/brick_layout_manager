@@ -2,6 +2,9 @@
 // A module the viewer may not see looks like a missing one (rule 49). The
 // owner gets an Edit button and the visibility badge; everyone gets Share.
 // The picture is the server's SVG, the one that is shared (rule 104).
+// Under it: the layouts it's in that the viewer may see, for the owner the
+// notes about the module from layouts (rule 99), and for everyone the
+// comments (rule 95).
 
 import { api } from '../core/api.js';
 import { externalLink, h } from '../core/dom.js';
@@ -9,7 +12,10 @@ import { t, timeAgo, tn } from '../core/i18n.js';
 import { session } from '../core/session.js';
 import { moduleCanvas } from '../render/module-canvas.js';
 import { loadPicture } from '../render/svg-picture.js';
+import { commentsSection } from '../ui/comment-thread.js';
 import { icon } from '../ui/icons.js';
+import { inLayoutsSection } from '../ui/in-layouts.js';
+import { notesFromLayouts } from '../ui/layout-notes.js';
 import { editorHref, sizeText, visibilityBadge } from '../ui/module-card.js';
 import { shareButton } from '../ui/share-dialog.js';
 
@@ -54,6 +60,14 @@ export function mount(root, { id }) {
               m.projectUrl ? h('p', {}, externalLink(m.projectUrl, t('moduleView.projectPage'))) : null,
             )
           : '',
+        inLayoutsSection({ kind: 'module', id: m.id }),
+        own
+          ? h('section', { class: 'layout-notes' },
+              h('h2', {}, t('notes.fromLayouts')),
+              notesFromLayouts({ kind: 'module', id: m.id }),
+            )
+          : '',
+        commentsSection({ kind: 'module', id: m.id, ownerId: m.owner.id }),
       );
     } catch (err) {
       if (!alive) return;

@@ -28,7 +28,7 @@ type Limit struct {
 	Window time.Duration
 }
 
-// RateLimits are the levels for sign-up and sign-in (tech/01, Proposed).
+// RateLimits are the levels for sign-up, sign-in and comments (tech/01, Proposed).
 // Windows are fixed (they start on the hour, the quarter hour, at midnight UTC).
 type RateLimits struct {
 	SignUpPerIP    []Limit // account creation attempts from one address
@@ -42,6 +42,9 @@ type RateLimits struct {
 	// Failed sign-ins for one email from all addresses together: a much
 	// higher ceiling against guessing from many addresses.
 	SignInFailPerEmail Limit
+
+	// Comments, layout notes and replies one member posts or edits (rule 97).
+	CommentPerMember []Limit
 }
 
 // DefaultRateLimits are used unless Config says otherwise.
@@ -51,6 +54,7 @@ var DefaultRateLimits = RateLimits{
 	SignInFailPerIP:         Limit{50, 15 * time.Minute},
 	SignInFailPerEmailAndIP: Limit{10, 15 * time.Minute},
 	SignInFailPerEmail:      Limit{100, 15 * time.Minute},
+	CommentPerMember:        []Limit{{5, time.Minute}, {100, 24 * time.Hour}},
 }
 
 type limiter struct {
@@ -305,6 +309,22 @@ func (lm *limiter) signInAttempt(ctx context.Context, r *http.Request, email str
 	}
 	if err == nil {
 		err = a.hit(ctx, "sign-in-fail/email", em, lm.limits.SignInFailPerEmail)
+	}
+	if err != nil {
+		a.refund(ctx)
+	}
+	return a, err
+}
+
+// commentAttempt counts one comment, note or reply posted or edited by a
+// member (rule 97, tech/01). A refused one isn't counted, so waiting is enough.
+func (lm *limiter) commentAttempt(ctx context.Context, userID string) (*attempt, error) {
+	a := &attempt{lm: lm}
+	var err error
+	for _, l := range lm.limits.CommentPerMember {
+		if err = a.hit(ctx, "comment/member", userID, l); err != nil {
+			break
+		}
 	}
 	if err != nil {
 		a.refund(ctx)

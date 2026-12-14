@@ -24,7 +24,7 @@ import (
 func layoutJSON(l db.Layout, v domain.Viewer) map[string]any {
 	out := map[string]any{
 		"id": l.ID, "name": l.Name, "width": l.Width, "height": l.Height,
-		"visibility": l.Visibility, "description": l.Description,
+		"visibility": l.Visibility, "description": l.Description, "commentsOn": l.CommentsOn,
 		"owner":     map[string]string{"id": l.OwnerID, "displayName": l.OwnerName},
 		"createdAt": l.CreatedAt.UTC(),
 		"updatedAt": l.UpdatedAt.UTC(),
@@ -167,14 +167,42 @@ func (a *api) getLayout(w http.ResponseWriter, r *http.Request) {
 	a.writeLayout(w, r, http.StatusOK, l)
 }
 
-// writeLayout answers with a layout and its library.
+// writeLayout answers with a layout and its library. Each item carries how
+// many layout notes are on it (rule 98), for the markers in the editor and
+// the view; notes on an item the viewer sees as "Not available" count only
+// for the layout's owner and admins.
 func (a *api) writeLayout(w http.ResponseWriter, r *http.Request, status int, l db.Layout) {
-	lib, err := a.library(r.Context(), viewer(r), []db.Layout{l})
+	v := viewer(r)
+	lib, err := a.library(r.Context(), v, []db.Layout{l})
 	if err != nil {
 		a.serverError(w, err)
 		return
 	}
-	writeJSON(w, status, map[string]any{"layout": layoutJSON(l, viewer(r)), "library": lib})
+	counts, err := a.store.NoteCounts(r.Context(), l.ID, v.IsAdmin)
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	out := layoutJSON(l, v)
+	modules, _ := lib["modules"].(map[string]any)
+	layouts, _ := lib["layouts"].(map[string]any)
+	type itemWithNotes struct {
+		domain.LayoutItem
+		Notes int `json:"notes"`
+	}
+	items := make([]itemWithNotes, len(l.Items))
+	for i, it := range l.Items {
+		n := counts[it.ID]
+		_, isModule := modules[it.Ref]
+		_, isLayout := layouts[it.Ref]
+		available := (it.Kind == "module" && isModule) || (it.Kind == "layout" && isLayout)
+		if !available && v.UserID != l.OwnerID && !v.IsAdmin {
+			n = 0
+		}
+		items[i] = itemWithNotes{it.LayoutItem, n}
+	}
+	out["items"] = items
+	writeJSON(w, status, map[string]any{"layout": out, "library": lib})
 }
 
 func (a *api) createLayout(w http.ResponseWriter, r *http.Request) {
@@ -227,6 +255,13 @@ func (a *api) saveLayout(w http.ResponseWriter, r *http.Request) {
 	if errs := domain.ValidateLayout(save.Name, save.Width, save.Height, save.Description, save.Items); len(errs) > 0 {
 		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", errs)
 		return
+	}
+	// An item the browser sent without an ID gets one; IDs then stay from
+	// save to save, so layout notes stay with their item (rule 100).
+	for i := range save.Items {
+		if save.Items[i].ID == "" {
+			save.Items[i].ID = auth.NewID("i")
+		}
 	}
 	l, err := a.store.SaveLayout(r.Context(), viewer(r), chi.URLParam(r, "id"), save)
 	var itemErr *db.ItemError
@@ -319,6 +354,37 @@ func (a *api) deleteLayout(w http.ResponseWriter, r *http.Request) {
 
 // layoutChangeError writes the answer for a failed layout change and reports
 // whether there was one.
+func (a *api) moduleInLayouts(w http.ResponseWriter, r *http.Request) { a.inLayouts(w, r, "module") }
+func (a *api) layoutInLayouts(w http.ResponseWriter, r *http.Request) { a.inLayouts(w, r, "layout") }
+
+// inLayouts is "In layouts" on a module's or layout's page: the layouts that
+// place it themselves, each with how many times, most recently changed
+// first – only those the viewer may see, so a hidden layout isn't revealed
+// (rule 49).
+func (a *api) inLayouts(w http.ResponseWriter, r *http.Request, kind string) {
+	t, ok := a.visibleThing(w, r, kind)
+	if !ok {
+		return
+	}
+	list, err := a.store.LayoutsPlacing(r.Context(), kind, t.ID)
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	v := viewer(r)
+	out := make([]any, 0, len(list))
+	for _, p := range list {
+		if !domain.CanView(v, p.OwnerID, p.OwnerStatus, p.Visibility) {
+			continue
+		}
+		out = append(out, map[string]any{
+			"id": p.ID, "name": p.Name, "times": p.Times,
+			"owner": map[string]string{"id": p.OwnerID, "displayName": p.OwnerName},
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"layouts": out})
+}
+
 func (a *api) layoutChangeError(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:

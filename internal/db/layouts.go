@@ -43,19 +43,20 @@ type Layout struct {
 	Width, Height        int
 	Visibility           string
 	Description          string
-	Copies               int // how many the owner has (rule 94)
+	Copies               int  // how many the owner has (rule 94)
+	CommentsOn           bool // members may comment (rule 96)
 	OwnerID, OwnerName   string
 	OwnerStatus          string
 	CreatedAt, UpdatedAt time.Time
 	Items                []LayoutItem // nil when not loaded
 }
 
-const layoutColumns = `l.id, l.name, l.width, l.height, l.visibility, l.description, l.copies,
+const layoutColumns = `l.id, l.name, l.width, l.height, l.visibility, l.description, l.copies, l.comments_on,
 	u.id, u.display_name, u.status, l.created_at, l.updated_at`
 
 func scanLayout(row pgx.Row) (Layout, error) {
 	var l Layout
-	err := row.Scan(&l.ID, &l.Name, &l.Width, &l.Height, &l.Visibility, &l.Description, &l.Copies,
+	err := row.Scan(&l.ID, &l.Name, &l.Width, &l.Height, &l.Visibility, &l.Description, &l.Copies, &l.CommentsOn,
 		&l.OwnerID, &l.OwnerName, &l.OwnerStatus, &l.CreatedAt, &l.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return l, ErrNotFound
@@ -89,7 +90,7 @@ func loadItems(ctx context.Context, q queryer, layouts []Layout) error {
 		layouts[i].Items = []LayoutItem{}
 	}
 	rows, err := q.Query(ctx, `
-		SELECT layout_id, kind, ref_id, x, y, rotation, last_name, last_width, last_height
+		SELECT layout_id, item_id, kind, ref_id, x, y, rotation, last_name, last_width, last_height
 		FROM layout_items WHERE layout_id = ANY($1)
 		ORDER BY layout_id, position`, ids)
 	if err != nil {
@@ -99,7 +100,7 @@ func loadItems(ctx context.Context, q queryer, layouts []Layout) error {
 	for rows.Next() {
 		var id string
 		var it LayoutItem
-		if err := rows.Scan(&id, &it.Kind, &it.Ref, &it.X, &it.Y, &it.Rotation, &it.LastName, &it.LastWidth, &it.LastHeight); err != nil {
+		if err := rows.Scan(&id, &it.ID, &it.Kind, &it.Ref, &it.X, &it.Y, &it.Rotation, &it.LastName, &it.LastWidth, &it.LastHeight); err != nil {
 			return err
 		}
 		l := &layouts[index[id]]
@@ -144,7 +145,8 @@ func (s *Store) PublicLayouts(ctx context.Context, q, ownerID string, limit, off
 	return list, loadItems(ctx, s.pool, list)
 }
 
-// InsertLayout is used by the demo data: a layout with its items as given.
+// InsertLayout is used by the demo data: a layout with its items as given,
+// each with its ID.
 func (s *Store) InsertLayout(ctx context.Context, l Layout) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
@@ -155,9 +157,9 @@ func (s *Store) InsertLayout(ctx context.Context, l Layout) error {
 		}
 		for i, it := range l.Items {
 			if _, err := tx.Exec(ctx, `
-				INSERT INTO layout_items (layout_id, position, kind, ref_id, x, y, rotation, last_name, last_width, last_height)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-				l.ID, i, it.Kind, it.Ref, it.X, it.Y, it.Rotation, it.LastName, it.LastWidth, it.LastHeight); err != nil {
+				INSERT INTO layout_items (layout_id, position, item_id, kind, ref_id, x, y, rotation, last_name, last_width, last_height)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+				l.ID, i, it.ID, it.Kind, it.Ref, it.X, it.Y, it.Rotation, it.LastName, it.LastWidth, it.LastHeight); err != nil {
 				return err
 			}
 		}
@@ -180,6 +182,44 @@ func layoutWithItems(ctx context.Context, q queryer, id string) (Layout, error) 
 		return Layout{}, ErrNotFound
 	}
 	return list[0], loadItems(ctx, q, list)
+}
+
+// Placing is a layout that places a module or layout, and how many times.
+type Placing struct {
+	Layout
+	Times int
+}
+
+// withExtra scans a row's leading columns as usual and the extra ones after
+// them into extra.
+type withExtra struct {
+	pgx.Row
+	extra []any
+}
+
+func (r withExtra) Scan(dest ...any) error { return r.Row.Scan(append(dest, r.extra...)...) }
+
+// LayoutsPlacing lists the layouts that place the given module or layout
+// ("module" or "layout") themselves – not through another layout – each with
+// how many times, most recently changed first, without their items. Nothing
+// is filtered: the API keeps those the viewer may see (rule 49).
+func (s *Store) LayoutsPlacing(ctx context.Context, kind, id string) ([]Placing, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT `+layoutColumns+`, p.times
+		FROM (SELECT layout_id, count(*) AS times FROM layout_items
+		      WHERE kind = $1 AND ref_id = $2 GROUP BY layout_id) p
+		JOIN layouts l ON l.id = p.layout_id
+		JOIN users u ON u.id = l.owner_id
+		ORDER BY l.updated_at DESC, l.id`, kind, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Placing, error) {
+		var p Placing
+		var err error
+		p.Layout, err = scanLayout(withExtra{r, []any{&p.Times}})
+		return p, err
+	})
 }
 
 // LayoutTree returns every layout reachable from the given ones through
@@ -253,7 +293,7 @@ type LayoutSave struct {
 	BaseUpdatedAt     time.Time
 }
 
-// SaveLayout replaces a layout's content. It is refused with ErrConflict when
+// SaveLayout replaces a layout's content; every item must have its ID. It is refused with ErrConflict when
 // the layout changed since BaseUpdatedAt (rule 92), and with an *ItemError
 // when an item may not be placed (rule 86) or would make a loop (rule 87).
 // Items already in the layout may stay even when what they place is no
@@ -283,10 +323,10 @@ func (s *Store) SaveLayout(ctx context.Context, v domain.Viewer, id string, in L
 		}
 		rows := make([][]any, len(items))
 		for i, it := range items {
-			rows[i] = []any{id, i, it.Kind, it.Ref, it.X, it.Y, it.Rotation, it.LastName, it.LastWidth, it.LastHeight}
+			rows[i] = []any{id, i, it.ID, it.Kind, it.Ref, it.X, it.Y, it.Rotation, it.LastName, it.LastWidth, it.LastHeight}
 		}
 		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"layout_items"},
-			[]string{"layout_id", "position", "kind", "ref_id", "x", "y", "rotation", "last_name", "last_width", "last_height"},
+			[]string{"layout_id", "position", "item_id", "kind", "ref_id", "x", "y", "rotation", "last_name", "last_width", "last_height"},
 			pgx.CopyFromRows(rows)); err != nil {
 			return err
 		}

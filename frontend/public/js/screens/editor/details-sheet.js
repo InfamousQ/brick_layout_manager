@@ -1,6 +1,7 @@
 // Module details sheet (ui/02), opened by tapping the module name: name,
 // visibility, description, Project URL, size with the resize warning,
-// base studs, plate count, history, Copy link and Delete module.
+// copies, base studs, plate count, the Comments switch (rule 96), Notes from
+// layouts (rule 99), history, Copy link and Delete module.
 //
 // Name, description and Project URL are saved like any other edit. The size
 // is a draft until Done; tapping outside (or Esc) cancels the size change.
@@ -11,7 +12,9 @@ import { formatNumber, t, timeAgo } from '../../core/i18n.js';
 import { resizeEffect } from '../../model/module.js';
 import { dialogId, openDialog } from '../../ui/dialog.js';
 import { icon } from '../../ui/icons.js';
+import { commentsSwitch } from '../../ui/comment-thread.js';
 import { copiesField } from '../../ui/copies-field.js';
+import { notesFromLayouts } from '../../ui/layout-notes.js';
 import { stepper } from '../../ui/stepper.js';
 
 const DESCRIPTION_MAX = 2000;
@@ -26,13 +29,13 @@ function validUrl(v) {
   }
 }
 
-const ACTIONS = ['created', 'edited', 'renamed', 'published', 'hidden', 'duplicated', 'deleted'];
+const ACTIONS = ['created', 'edited', 'renamed', 'published', 'hidden', 'duplicated', 'deleted', 'comment-deleted'];
 
 // The server stores an entry's details in English (activity log, rule 66);
 // the known ones are shown in the member's language, others as stored.
 function historyDetails(text) {
-  const name = /^(Was|Copy of) “(.*)”$/s.exec(text);
-  if (name) return t(name[1] === 'Was' ? 'history.was' : 'history.copyOf', { name: name[2] });
+  const name = /^(Was|Copy of|By) “(.*)”$/s.exec(text);
+  if (name) return t({ Was: 'history.was', 'Copy of': 'history.copyOf', By: 'history.by' }[name[1]], { name: name[2] });
   return text === 'The last plate was deleted' ? t('history.lastPlateDeleted') : text;
 }
 
@@ -46,7 +49,7 @@ function describeResize({ trimmed, removed }) {
 }
 
 // ctx: getState(), setDetails(changes), resize(w, h), setVisibility(v) → Promise,
-// setCopies(n) → Promise,
+// setCopies(n) → Promise, setCommentsOn(on) → Promise,
 // copyLink(), deleteModule()
 export function openDetailsSheet(ctx) {
   const s = ctx.getState();
@@ -200,6 +203,12 @@ export function openDetailsSheet(ctx) {
         baseSwitch,
       ),
       h('p', { class: 'muted' }, t('details.platesUncovered', { plates: t('count.plates', { count: m.plates.length }) })),
+      commentsSwitch({ kind: 'module', on: ctx.getState().commentsOn, save: ctx.setCommentsOn }),
+      h('div', { class: 'sheet-section' },
+        h('h3', { class: 'field-label' }, t('notes.fromLayouts')),
+        h('p', { class: 'field-hint' }, t('notes.fromLayoutsHintModule')),
+        notesFromLayouts({ kind: 'module', id: m.id }),
+      ),
       h('div', { class: 'sheet-section' }, h('h3', { class: 'field-label' }, t('details.history')), historyList),
       h('div', { class: 'sheet-section' }, h('div', { class: 'actions' }, copy)),
       h('div', { class: 'sheet-section' }, del),

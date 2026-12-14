@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -279,5 +280,95 @@ func TestCopies(t *testing.T) {
 				t.Errorf("%s sees copies in %s: %d %v", name, path, r.status, r.body)
 			}
 		}
+	}
+}
+
+// "In layouts" (ui/02): the layouts that place a module or layout themselves,
+// with how many times, most recently changed first – only those the viewer
+// may see (rule 49).
+func TestInLayouts(t *testing.T) {
+	e := newEnv(t, false)
+	admin, _ := e.signUp(t, "admin@example.com", "Admin") // the first account is admin (rule 28)
+	owner, _ := e.signUp(t, "owner@example.com", "Owner")
+	other, _ := e.signUp(t, "other@example.com", "Other")
+	visitor := e.browser()
+
+	station := e.newModule(t, other, "Station", "public")
+	secret := e.newModule(t, other, "Secret", "hidden")
+
+	save := func(l map[string]any, items ...map[string]any) {
+		t.Helper()
+		if r := e.call(t, owner, "PUT", "/api/layouts/"+l["id"].(string), layoutSave(l, items...)); r.status != 200 {
+			t.Fatalf("save %v: %d %v", l["name"], r.status, r.body)
+		}
+	}
+	publish := func(l map[string]any) {
+		t.Helper()
+		if r := e.call(t, owner, "PUT", "/api/layouts/"+l["id"].(string)+"/visibility", map[string]string{"visibility": "public"}); r.status != 200 {
+			t.Fatalf("publish %v: %d %v", l["name"], r.status, r.body)
+		}
+	}
+	// Yard (hidden) places the station twice; Town (public) places it once and
+	// Yard too; City (public) places only Town, so the station is in it only
+	// through Town.
+	yard := e.newLayout(t, owner, "Yard", 64, 32)
+	save(yard, item("module", station, 1, 1, 0), item("module", station, 20, 1, 0))
+	town := e.newLayout(t, owner, "Town", 192, 96)
+	save(town, item("module", station, 1, 1, 0), item("layout", yard["id"].(string), 1, 40, 0))
+	publish(town)
+	city := e.newLayout(t, owner, "City", 400, 200)
+	save(city, item("layout", town["id"].(string), 1, 1, 0))
+	publish(city)
+
+	names := func(c *http.Client, path string) string {
+		t.Helper()
+		r := e.call(t, c, "GET", path, nil)
+		if r.status != 200 {
+			t.Fatalf("GET %s: %d %v", path, r.status, r.body)
+		}
+		var out []string
+		for _, l := range r.body["layouts"].([]any) {
+			m := l.(map[string]any)
+			owner := m["owner"].(map[string]any)
+			out = append(out, fmt.Sprintf("%v %v×%v", m["name"], owner["displayName"], m["times"]))
+		}
+		return strings.Join(out, ", ")
+	}
+	stationPath := "/api/modules/" + station + "/in-layouts"
+	for _, tc := range []struct {
+		who  string
+		c    *http.Client
+		want string
+	}{
+		{"visitor", visitor, "Town Owner×1"},
+		{"module's owner", other, "Town Owner×1"},
+		{"layouts' owner", owner, "Town Owner×1, Yard Owner×2"},
+		{"admin", admin, "Town Owner×1, Yard Owner×2"},
+	} {
+		if got := names(tc.c, stationPath); got != tc.want {
+			t.Errorf("station in layouts, %s: %q, want %q", tc.who, got, tc.want)
+		}
+	}
+
+	// A layout: Yard is in Town for whoever may see Yard; Town is in City.
+	if got := names(owner, "/api/layouts/"+yard["id"].(string)+"/in-layouts"); got != "Town Owner×1" {
+		t.Errorf("yard in layouts: %q", got)
+	}
+	if got := names(visitor, "/api/layouts/"+town["id"].(string)+"/in-layouts"); got != "City Owner×1" {
+		t.Errorf("town in layouts: %q", got)
+	}
+	if got := names(visitor, "/api/layouts/"+city["id"].(string)+"/in-layouts"); got != "" {
+		t.Errorf("city in layouts: %q", got)
+	}
+
+	// What the viewer may not see is "not found" (rule 49).
+	if r := e.call(t, visitor, "GET", "/api/layouts/"+yard["id"].(string)+"/in-layouts", nil); r.status != 404 || r.errorCode() != "layout_not_found" {
+		t.Errorf("hidden layout: %d %v", r.status, r.body)
+	}
+	if r := e.call(t, visitor, "GET", "/api/modules/"+secret+"/in-layouts", nil); r.status != 404 || r.errorCode() != "module_not_found" {
+		t.Errorf("hidden module: %d %v", r.status, r.body)
+	}
+	if r := e.call(t, visitor, "GET", "/api/modules/m_nope/in-layouts", nil); r.status != 404 {
+		t.Errorf("missing module: %d", r.status)
 	}
 }

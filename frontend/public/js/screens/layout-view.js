@@ -8,15 +8,22 @@
 // layout is a group with data-layout, so pointing at a row highlights every
 // copy of a module or layout, or all of a builder's modules, at any depth
 // (rule 105, US-7.10).
+//
+// Below the contents come the layouts this one is placed in, the layout
+// notes by item (rule 98) – items with notes carry a speech-bubble marker on
+// the picture, which scrolls to them – and the comments (rule 95).
 
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { t, timeAgo, tn } from '../core/i18n.js';
 import { session } from '../core/session.js';
-import { placed } from '../model/layout.js';
+import { footprint, placed } from '../model/layout.js';
 import { layoutCanvas } from '../render/layout-canvas.js';
 import { loadPicture } from '../render/svg-picture.js';
+import { commentsSection } from '../ui/comment-thread.js';
 import { icon } from '../ui/icons.js';
+import { inLayoutsSection } from '../ui/in-layouts.js';
+import { layoutNotesSection } from '../ui/layout-notes.js';
 import { sizeText, visibilityBadge } from '../ui/module-card.js';
 import { layoutEditorHref } from '../ui/new-layout-dialog.js';
 import { shareButton } from '../ui/share-dialog.js';
@@ -154,6 +161,66 @@ function builderRows(list, hl) {
   });
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs = {}) => {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  return el;
+};
+
+// Speech-bubble markers on the items with notes (ui/02), at each item's
+// top-right corner, and the ring that shows an item when its notes' heading
+// is tapped. Drawn into the picture in its own units (one per stud).
+function noteMarkers(svg, layout, library, onMarker) {
+  const size = Math.min(layout.width, layout.height);
+  const r = Math.max(1.5, Math.min(size * 0.03, Math.max(layout.width, layout.height) * 0.02));
+  const g = svgEl('g', { class: 'note-markers' });
+  const ring = svgEl('rect', { class: 'note-ring', fill: 'none', 'vector-effect': 'non-scaling-stroke', visibility: 'hidden' });
+  g.append(ring);
+  const boxes = new Map();
+  for (const it of layout.items) {
+    const fp = footprint(it, library);
+    boxes.set(it.id, fp);
+    if (!it.notes) continue;
+    const name = placed(it, library).available ? placed(it, library).thing.name : t('layouts.notAvailable');
+    const label = t('notes.marker', { name, count: it.notes });
+    const cx = Math.max(r, fp.x - 1 + fp.width - r * 0.6);
+    const cy = Math.max(r, fp.y - 1 + r * 0.6);
+    const m = svgEl('g', {
+      class: 'note-marker', transform: `translate(${cx} ${cy}) scale(${r / 12})`, tabindex: '0', role: 'button', 'aria-label': label,
+    });
+    const title = svgEl('title');
+    title.textContent = label;
+    m.append(title,
+      svgEl('circle', { r: 12 }),
+      svgEl('path', { d: 'M-6.5 -5.5h13v8.5h-6l-4 3.5v-3.5h-3z' }));
+    m.addEventListener('click', () => onMarker(it.id));
+    m.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onMarker(it.id);
+      }
+    });
+    g.append(m);
+  }
+  svg.append(g);
+  return {
+    // The orange ring around one item, or none.
+    ring(itemId) {
+      const fp = boxes.get(itemId);
+      if (!fp) {
+        ring.setAttribute('visibility', 'hidden');
+        return;
+      }
+      ring.setAttribute('x', fp.x - 1);
+      ring.setAttribute('y', fp.y - 1);
+      ring.setAttribute('width', fp.width);
+      ring.setAttribute('height', fp.height);
+      ring.setAttribute('visibility', 'visible');
+    },
+  };
+}
+
 export function mount(root, { id }) {
   let alive = true;
   root.append(h('p', { class: 'muted', role: 'status' }, t('common.loading')));
@@ -167,11 +234,23 @@ export function mount(root, { id }) {
       const isAdmin = session.user?.roles?.includes('admin');
       const hl = createHighlighter();
       const pictureBox = h('div', { class: 'module-large layout-large picture' });
+      let markers = null;
+      const notes = layoutNotesSection({
+        layout: l,
+        onShowItem: (itemId) => {
+          markers?.ring(itemId);
+          pictureBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        },
+      });
       loadPicture('layout', l.id)
         .then((svg) => {
           if (!alive) return;
           pictureBox.replaceChildren(svg);
           hl.setPicture(svg);
+          markers = noteMarkers(svg, l, library, (itemId) => {
+            markers.ring(itemId);
+            notes.focusItem(itemId);
+          });
         })
         // The canvas drawing stands in (without highlighting) if the picture can't be had.
         .catch(() => alive && pictureBox.replaceChildren(layoutCanvas(l, library)));
@@ -206,6 +285,9 @@ export function mount(root, { id }) {
               h('ul', { class: 'contents' }, builderRows(people, hl)),
             )
           : '',
+        inLayoutsSection({ kind: 'layout', id: l.id }),
+        notes.el,
+        commentsSection({ kind: 'layout', id: l.id, ownerId: l.owner.id }),
       );
     } catch (err) {
       if (!alive) return;

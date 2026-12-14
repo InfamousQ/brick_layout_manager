@@ -1,5 +1,6 @@
 // Account (ui/02), reduced to the profile fields for this proof of concept:
-// display name, bio and website URL, plus sign out.
+// display name, bio and website URL; the settings (comment order, rule 103);
+// sign out.
 
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
@@ -47,6 +48,32 @@ export function mount(root) {
     }
   }
 
+  // Settings: how comments are listed (rule 103), saved as soon as it changes.
+  const orderSaved = h('span', { class: 'form-ok', role: 'status', hidden: true }, t('common.saved'));
+  const orderError = h('p', { class: 'field-error', role: 'alert', hidden: true });
+  const choice = (value) => h('label', { class: 'radio-row' },
+    h('input', { type: 'radio', name: 'commentOrder', value, checked: (user.commentOrder ?? 'oldest') === value }),
+    t(value === 'oldest' ? 'account.oldestFirst' : 'account.latestFirst'),
+  );
+  const order = h('fieldset', { class: 'field radio-group' },
+    h('legend', { class: 'field-label' }, t('comments.title')),
+    choice('oldest'), choice('latest'),
+    h('span', { class: 'field-hint' }, t('account.commentOrderHint'), ' ', orderSaved),
+    orderError,
+  );
+  order.addEventListener('change', async (e) => {
+    orderSaved.hidden = true;
+    orderError.hidden = true;
+    try {
+      const data = await api('PATCH', '/api/me', { commentOrder: e.target.value });
+      session.set(data.user);
+      orderSaved.hidden = false;
+    } catch (err) {
+      orderError.textContent = err.fields?.commentOrder ?? err.message;
+      orderError.hidden = false;
+    }
+  });
+
   async function onSignOut() {
     await signOut();
     navigate('/', { replace: true });
@@ -63,6 +90,7 @@ export function mount(root) {
           h('a', { href: `/u/${encodeURIComponent(user.id)}` }, t('account.viewProfile')),
         ),
       ),
+      h('div', { class: 'sheet-section' }, h('h2', {}, t('account.settings')), order),
       h('div', { class: 'sheet-section' }, h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn btn-secondary', onclick: onSignOut }, t('common.signOut')))),
     ),
   );
