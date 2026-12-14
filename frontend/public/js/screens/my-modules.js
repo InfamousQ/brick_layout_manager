@@ -13,7 +13,7 @@ import { confirmDialog, dialogId, openDialog } from '../ui/dialog.js';
 import { dotsIcon, icon } from '../ui/icons.js';
 import { menuButton } from '../ui/menu.js';
 import { editorHref, sizeText, thumbnail, visibilityBadge } from '../ui/module-card.js';
-import { openNewModuleDialog } from '../ui/new-module-dialog.js';
+import { newModuleButton } from '../ui/new-module-dialog.js';
 import { showToast } from '../ui/toast.js';
 
 // Copies the module's public link (US-2.5); a Hidden module gets a note.
@@ -75,8 +75,7 @@ export function mount(root) {
   const filters = { q: '', sort: 'changed', visibility: '' };
 
   const count = h('p', {}, ' ');
-  const newBtn = h('button', { type: 'button', class: 'btn btn-lg' }, icon('plus', 20), t('common.newModule'));
-  newBtn.addEventListener('click', openNewModuleDialog);
+  const newBtn = newModuleButton({ large: true });
 
   const search = h('input', { type: 'search', placeholder: t('myModules.searchPlaceholder'), 'aria-label': t('myModules.searchLabel') });
   search.addEventListener('input', () => {

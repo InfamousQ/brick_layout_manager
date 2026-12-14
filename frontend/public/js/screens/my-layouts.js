@@ -13,7 +13,7 @@ import { confirmDialog, dialogId, openDialog } from '../ui/dialog.js';
 import { dotsIcon, icon } from '../ui/icons.js';
 import { menuButton } from '../ui/menu.js';
 import { sizeText, visibilityBadge } from '../ui/module-card.js';
-import { layoutEditorHref, openNewLayoutDialog } from '../ui/new-layout-dialog.js';
+import { layoutEditorHref, newLayoutButton } from '../ui/new-layout-dialog.js';
 import { showToast } from '../ui/toast.js';
 
 // Copies the layout's link; a Hidden layout gets a note.
@@ -72,8 +72,7 @@ export function mount(root) {
   let q = '';
 
   const count = h('p', {}, ' ');
-  const newBtn = h('button', { type: 'button', class: 'btn btn-lg' }, icon('plus', 20), t('layouts.new'));
-  newBtn.addEventListener('click', openNewLayoutDialog);
+  const newBtn = newLayoutButton({ large: true });
 
   const search = h('input', { type: 'search', placeholder: t('layouts.searchPlaceholder'), 'aria-label': t('layouts.searchLabel') });
   search.addEventListener('input', () => {

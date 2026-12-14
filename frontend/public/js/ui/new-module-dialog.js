@@ -1,13 +1,23 @@
 // The New module dialog (ui/02): name, width and height (32 × 32, 1–128).
 // The module is created Hidden and opens in the editor (US-2.2).
+// newModuleButton is the New module button that opens it, wherever a member
+// sees modules listed (ui/02).
 
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { navigate } from '../core/router.js';
 import { dialogId, openDialog } from './dialog.js';
+import { icon } from './icons.js';
 import { editorHref } from './module-card.js';
 import { stepper } from './stepper.js';
+
+// large: the page's main button (btn-lg), otherwise a section's.
+export function newModuleButton({ large = false } = {}) {
+  const btn = h('button', { type: 'button', class: large ? 'btn btn-lg' : 'btn' }, icon('plus', large ? 20 : 18), t('common.newModule'));
+  btn.addEventListener('click', openNewModuleDialog);
+  return btn;
+}
 
 export function openNewModuleDialog() {
   const titleId = dialogId('new-title');

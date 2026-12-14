@@ -2,7 +2,8 @@
 // number of public layouts and modules, and the layouts and modules
 // themselves – layouts first; the Layouts heading is there even when the
 // member has none. Never the email (rule 42). On their own profile, a member
-// also sees Discussions: everything they've written (rule 102).
+// also gets New layout and New module, and sees Discussions: everything
+// they've written (rule 102).
 
 import { api } from '../core/api.js';
 import { externalLink, h } from '../core/dom.js';
@@ -15,6 +16,8 @@ import { menuButton } from '../ui/menu.js';
 import { showToast } from '../ui/toast.js';
 import { layoutCard } from '../ui/layout-card.js';
 import { moduleCard } from '../ui/module-card.js';
+import { newLayoutButton } from '../ui/new-layout-dialog.js';
+import { newModuleButton } from '../ui/new-module-dialog.js';
 
 export function mount(root, { id }) {
   let alive = true;
@@ -44,10 +47,10 @@ export function mount(root, { id }) {
             own ? h('a', { href: '/account' }, t('profile.edit')) : null,
           ),
         ),
-        h('div', { class: 'section-head' }, h('h2', {}, t('profile.layouts'))),
+        h('div', { class: 'section-head' }, h('h2', {}, t('profile.layouts')), own ? newLayoutButton() : null),
         layouts.layouts.length ? layoutCards : h('p', { class: 'muted' }, t('common.none')),
         layouts.nextOffset != null ? h('p', { class: 'muted' }, t('profile.showingRecent', { count: layouts.layouts.length })) : '',
-        h('div', { class: 'section-head' }, h('h2', {}, t('profile.modules'))),
+        h('div', { class: 'section-head' }, h('h2', {}, t('profile.modules')), own ? newModuleButton() : null),
         gallery.modules.length ? cards : h('p', { class: 'muted' }, t('common.noPublicModules')),
         gallery.nextOffset != null ? h('p', { class: 'muted' }, t('profile.showingRecent', { count: gallery.modules.length })) : '',
         own ? discussions() : '',
