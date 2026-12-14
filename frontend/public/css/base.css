@@ -229,14 +229,17 @@ main:focus { outline: none; }
 .page-head p { color: var(--c-muted); }
 @media (min-width: 900px) { .page-head h1 { font-size: var(--fs-h1); } }
 
+/* A section heading, with its links and New … button on the right. */
 .section-head {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 16px;
 }
 .section-head a { font-weight: 600; text-decoration: none; white-space: nowrap; }
+.section-actions { display: flex; align-items: center; gap: 16px; }
 
 .narrow { max-width: 28rem; }
 

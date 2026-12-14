@@ -9,11 +9,10 @@ import { h } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { session } from '../core/session.js';
 import { siteSettings } from '../core/settings.js';
-import { icon } from '../ui/icons.js';
 import { recentLayoutRow } from '../ui/layout-card.js';
 import { recentRow } from '../ui/module-card.js';
-import { openNewLayoutDialog } from '../ui/new-layout-dialog.js';
-import { openNewModuleDialog } from '../ui/new-module-dialog.js';
+import { newLayoutButton } from '../ui/new-layout-dialog.js';
+import { newModuleButton } from '../ui/new-module-dialog.js';
 import { moduleCanvas } from '../render/module-canvas.js';
 
 const RECENT_COUNT = 6;
@@ -64,12 +63,7 @@ function welcome(user) {
 }
 
 // A section heading with Browse all and, for members, a New … button.
-function sectionHead(id, title, browseHref, newLabel, onNew) {
-  let newBtn = null;
-  if (newLabel) {
-    newBtn = h('button', { type: 'button', class: 'btn' }, icon('plus', 18), newLabel);
-    newBtn.addEventListener('click', onNew);
-  }
+function sectionHead(id, title, browseHref, newBtn) {
   return h('div', { class: 'section-head' },
     h('h2', { id }, title),
     h('div', { class: 'section-actions' }, h('a', { href: browseHref }, t('home.browseAll')), newBtn),
@@ -88,12 +82,12 @@ export function mount(root) {
     h('div', { class: 'home' },
       user ? welcome(user) : intro(),
       h('section', { 'aria-labelledby': 'recent-layouts-title' },
-        sectionHead('recent-layouts-title', t('home.recentLayouts'), '/gallery/layouts', user && t('layouts.new'), openNewLayoutDialog),
+        sectionHead('recent-layouts-title', t('home.recentLayouts'), '/gallery/layouts', user ? newLayoutButton() : null),
         layoutList,
         layoutStatus,
       ),
       h('section', { 'aria-labelledby': 'recent-title' },
-        sectionHead('recent-title', t('home.recent'), '/gallery', user && t('common.newModule'), openNewModuleDialog),
+        sectionHead('recent-title', t('home.recent'), '/gallery', user ? newModuleButton() : null),
         list,
         status,
       ),

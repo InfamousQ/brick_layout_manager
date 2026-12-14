@@ -1,15 +1,18 @@
 // Gallery (ui/02): public layouts (/gallery/layouts, rule 93) or public
 // modules (/gallery, rule 57) by every builder – Layouts and Modules in the
 // navigation – newest change first, with search and "Load more". Open to
-// everyone.
+// everyone; members also get New layout or New module.
 
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { navigate } from '../core/router.js';
+import { session } from '../core/session.js';
 import { icon } from '../ui/icons.js';
 import { layoutCard } from '../ui/layout-card.js';
 import { moduleCard } from '../ui/module-card.js';
+import { newLayoutButton } from '../ui/new-layout-dialog.js';
+import { newModuleButton } from '../ui/new-module-dialog.js';
 
 export function mount(root, params, query) {
   const layouts = location.pathname === '/gallery/layouts';
@@ -62,6 +65,7 @@ export function mount(root, params, query) {
   root.append(
     h('div', { class: 'page-head' },
       h('div', {}, h('h1', {}, t(layouts ? 'nav.layouts' : 'nav.modules')), h('p', {}, t(layouts ? 'gallery.introLayouts' : 'gallery.intro'))),
+      session.user ? (layouts ? newLayoutButton({ large: true }) : newModuleButton({ large: true })) : null,
     ),
     form, cards, status, more,
   );

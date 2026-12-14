@@ -1,5 +1,7 @@
 // The New layout dialog (ui/02, US-7.2): name, width and height (192 × 96,
 // 1–4,000). The layout is created Hidden and opens in the layout editor.
+// newLayoutButton is the New layout button that opens it, wherever a member
+// sees layouts listed (ui/02).
 
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
@@ -7,9 +9,17 @@ import { t } from '../core/i18n.js';
 import { navigate } from '../core/router.js';
 import { LAYOUT_SIZE_MAX, NEW_LAYOUT } from '../model/layout.js';
 import { dialogId, openDialog } from './dialog.js';
+import { icon } from './icons.js';
 import { stepper } from './stepper.js';
 
 export const layoutEditorHref = (l) => `/layouts/${encodeURIComponent(l.id)}/edit`;
+
+// large: the page's main button (btn-lg), otherwise a section's.
+export function newLayoutButton({ large = false } = {}) {
+  const btn = h('button', { type: 'button', class: large ? 'btn btn-lg' : 'btn' }, icon('plus', large ? 20 : 18), t('layouts.new'));
+  btn.addEventListener('click', openNewLayoutDialog);
+  return btn;
+}
 
 export function openNewLayoutDialog() {
   const titleId = dialogId('newl-title');
