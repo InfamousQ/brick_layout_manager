@@ -24,7 +24,7 @@ import (
 func layoutJSON(l db.Layout, v domain.Viewer) map[string]any {
 	out := map[string]any{
 		"id": l.ID, "name": l.Name, "width": l.Width, "height": l.Height,
-		"visibility": l.Visibility, "description": l.Description,
+		"visibility": l.Visibility, "description": l.Description, "commentsOn": l.CommentsOn,
 		"owner":     map[string]string{"id": l.OwnerID, "displayName": l.OwnerName},
 		"createdAt": l.CreatedAt.UTC(),
 		"updatedAt": l.UpdatedAt.UTC(),
@@ -167,14 +167,42 @@ func (a *api) getLayout(w http.ResponseWriter, r *http.Request) {
 	a.writeLayout(w, r, http.StatusOK, l)
 }
 
-// writeLayout answers with a layout and its library.
+// writeLayout answers with a layout and its library. Each item carries how
+// many layout notes are on it (rule 98), for the markers in the editor and
+// the view; notes on an item the viewer sees as "Not available" count only
+// for the layout's owner and admins.
 func (a *api) writeLayout(w http.ResponseWriter, r *http.Request, status int, l db.Layout) {
-	lib, err := a.library(r.Context(), viewer(r), []db.Layout{l})
+	v := viewer(r)
+	lib, err := a.library(r.Context(), v, []db.Layout{l})
 	if err != nil {
 		a.serverError(w, err)
 		return
 	}
-	writeJSON(w, status, map[string]any{"layout": layoutJSON(l, viewer(r)), "library": lib})
+	counts, err := a.store.NoteCounts(r.Context(), l.ID, v.IsAdmin)
+	if err != nil {
+		a.serverError(w, err)
+		return
+	}
+	out := layoutJSON(l, v)
+	modules, _ := lib["modules"].(map[string]any)
+	layouts, _ := lib["layouts"].(map[string]any)
+	type itemWithNotes struct {
+		domain.LayoutItem
+		Notes int `json:"notes"`
+	}
+	items := make([]itemWithNotes, len(l.Items))
+	for i, it := range l.Items {
+		n := counts[it.ID]
+		_, isModule := modules[it.Ref]
+		_, isLayout := layouts[it.Ref]
+		available := (it.Kind == "module" && isModule) || (it.Kind == "layout" && isLayout)
+		if !available && v.UserID != l.OwnerID && !v.IsAdmin {
+			n = 0
+		}
+		items[i] = itemWithNotes{it.LayoutItem, n}
+	}
+	out["items"] = items
+	writeJSON(w, status, map[string]any{"layout": out, "library": lib})
 }
 
 func (a *api) createLayout(w http.ResponseWriter, r *http.Request) {
@@ -227,6 +255,13 @@ func (a *api) saveLayout(w http.ResponseWriter, r *http.Request) {
 	if errs := domain.ValidateLayout(save.Name, save.Width, save.Height, save.Description, save.Items); len(errs) > 0 {
 		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", errs)
 		return
+	}
+	// An item the browser sent without an ID gets one; IDs then stay from
+	// save to save, so layout notes stay with their item (rule 100).
+	for i := range save.Items {
+		if save.Items[i].ID == "" {
+			save.Items[i].ID = auth.NewID("i")
+		}
 	}
 	l, err := a.store.SaveLayout(r.Context(), viewer(r), chi.URLParam(r, "id"), save)
 	var itemErr *db.ItemError

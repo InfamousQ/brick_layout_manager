@@ -16,8 +16,11 @@ const (
 
 // LayoutItem is one module or layout placed in a layout, as the API exchanges
 // it: X and Y are the top-left stud of the area it covers, counted from 1, and
-// it is turned clockwise by Rotation degrees (rule 89).
+// it is turned clockwise by Rotation degrees (rule 89). ID is the item's own,
+// kept from save to save so layout notes stay with it (rule 100); one the
+// browser leaves out is made by the server.
 type LayoutItem struct {
+	ID       string `json:"id"`
 	Kind     string `json:"kind"` // "module" or "layout"
 	Ref      string `json:"ref"`  // the module's or layout's ID
 	X        int    `json:"x"`
@@ -79,6 +82,10 @@ func ValidateLayout(name string, width, height int, description string, items []
 		return errs
 	}
 	if len(errs) > 0 {
+		return errs
+	}
+	if e := checkItemIDs(items); e != nil {
+		errs["items"] = *e
 		return errs
 	}
 	for i, it := range items {

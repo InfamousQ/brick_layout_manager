@@ -1,0 +1,86 @@
+/* Comment threads (ui/02, "Comment threads"): comments on modules and
+   layouts, layout notes and their replies, Notes from layouts, and
+   Discussions on a member's own profile. User text is plain text with its
+   line breaks kept (.plain-text, ui/01). */
+
+.comments, .layout-notes, .discussions-section { display: grid; gap: 12px; max-width: 760px; margin-top: 28px; }
+.comments h2, .layout-notes h2 { margin: 0; }
+
+/* The field for a new comment, a reply or an edit */
+.comment-form { display: grid; gap: 6px; }
+.comment-form textarea {
+  width: 100%;
+  min-height: 3.2rem;
+  padding: 10px 12px;
+  border: 1px solid var(--c-line-strong);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+  font: inherit;
+  font-size: var(--fs-lg);
+  resize: vertical;
+}
+.comment-form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.comment-form-actions .counter { margin-right: auto; }
+
+/* The tree */
+.comment-list, .comment-replies, .notes-items, .discussions { list-style: none; margin: 0; padding: 0; }
+.comment-list { display: grid; gap: 4px; }
+.comment { display: grid; gap: 4px; padding: 10px 0 4px; scroll-margin-top: 80px; }
+.comment.is-linked > .comment-text { background: var(--c-select-soft); border-radius: var(--r-sm); }
+.comment-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-sm); }
+.comment-author { font-weight: 600; }
+.comment-head time { color: var(--c-muted); }
+.comment-head > .menu-anchor { margin-left: auto; }
+.comment-menu { width: 36px; height: 36px; margin-block: -6px; }
+.comment-text { margin: 0; }
+.comment-actions { display: flex; gap: 16px; }
+.comment-reply-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; font-size: var(--fs-sm); }
+.comment-more { padding: 6px 0; }
+.reply-to { margin: 0; font-size: var(--fs-xs); color: var(--c-muted); }
+
+/* Replies: indented with a thin line on the left, 3 levels on phones and 6
+   on desktop; deeper ones line up with the last level (.flat). */
+.comment-replies { margin-left: 6px; padding-left: 12px; border-left: 2px solid var(--c-line); }
+.comment-replies.flat { margin-left: 0; padding-left: 0; border-left: 0; }
+@media (max-width: 899.98px) {
+  .comment-replies .comment-replies .comment-replies .comment-replies { margin-left: 0; padding-left: 0; border-left: 0; }
+}
+@media (min-width: 900px) {
+  .reply-to.phone-only { display: none; }
+}
+
+/* Layout notes, by item */
+.notes-items { display: grid; gap: 12px; }
+.notes-item { padding: 12px 14px; border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-surface); scroll-margin-top: 80px; }
+.notes-item-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; font-weight: 600; color: var(--c-text); text-align: left; }
+.notes-item-head.link-btn:hover .notes-item-name { text-decoration: underline; }
+.notes-removed { margin: 8px 0 0; font-size: var(--fs-lg); }
+.notes-from { display: grid; gap: 8px; }
+.notes-sheet-list { margin-top: 8px; }
+
+/* Markers on the layout view's picture: a speech bubble on items with notes,
+   and the ring around the item whose notes' heading was tapped. */
+.note-marker { cursor: pointer; }
+.note-marker circle { fill: var(--c-accent); stroke: #ffffff; stroke-width: 2; }
+.note-marker path { fill: #ffffff; }
+.note-marker:hover circle, .note-marker:focus-visible circle { fill: var(--c-accent-hover); }
+.note-marker:focus { outline: none; }
+.note-ring { stroke: var(--c-select); stroke-width: 3; }
+
+/* Discussions on one's own profile (rule 102) */
+.discussions { display: grid; gap: 8px; }
+.discussion { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-surface); }
+.discussion.is-muted { background: var(--c-surface-muted); }
+.discussion.is-muted .discussion-text { color: var(--c-muted); }
+.discussion-where { font-weight: 600; }
+.discussion-meta, .discussion-hidden { margin: 0; font-size: var(--fs-sm); }
+.discussion-hidden { color: var(--c-warn-fg); }
+.discussion-text { margin: 0; cursor: pointer; }
+.discussion-text.clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.discussions-section > .btn { justify-self: start; }
+
+/* The comment order setting in Account (rule 103) */
+.radio-group { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+.radio-group legend { padding: 0; margin-bottom: 4px; }
+.radio-row { display: flex; align-items: center; gap: 10px; min-height: var(--tap); font-size: var(--fs-md); }
+.radio-row input { width: 20px; height: 20px; min-height: 0; margin: 0; padding: 0; }

@@ -44,6 +44,7 @@ type User struct {
 	Status         string
 	EmailConfirmed bool
 	Language       string // interface language, "en", "fi" or "sv"; "" if not chosen yet (rule 84)
+	CommentOrder   string // "oldest" or "latest" first (rule 103)
 	CreatedAt      time.Time
 }
 
@@ -57,12 +58,12 @@ func (u User) HasRole(role string) bool {
 }
 
 const userColumns = `u.id, u.email, u.display_name, coalesce(u.password_hash, ''), u.bio, u.website_url,
-	u.roles, u.status, u.email_confirmed, coalesce(u.language, ''), u.created_at`
+	u.roles, u.status, u.email_confirmed, coalesce(u.language, ''), u.comment_order, u.created_at`
 
 func scanUser(row pgx.Row, extra ...any) (User, error) {
 	var u User
 	dest := append([]any{&u.ID, &u.Email, &u.DisplayName, &u.PasswordHash, &u.Bio, &u.WebsiteURL,
-		&u.Roles, &u.Status, &u.EmailConfirmed, &u.Language, &u.CreatedAt}, extra...)
+		&u.Roles, &u.Status, &u.EmailConfirmed, &u.Language, &u.CommentOrder, &u.CreatedAt}, extra...)
 	err := row.Scan(dest...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, ErrNotFound
@@ -147,13 +148,18 @@ func (s *Store) SetPasswordHash(ctx context.Context, userID, hash string) error 
 	return err
 }
 
-// UpdateProfile changes what a member can edit on their own profile (rule
-// 65) and their interface language (rule 84).
-func (s *Store) UpdateProfile(ctx context.Context, userID, displayName, bio, websiteURL, language string) (User, error) {
+// ProfileChange is what a member can change about their own account: their
+// profile (rule 65), interface language (rule 84) and comment order (rule 103).
+type ProfileChange struct {
+	DisplayName, Bio, WebsiteURL, Language, CommentOrder string
+}
+
+// UpdateProfile saves a member's own profile and settings.
+func (s *Store) UpdateProfile(ctx context.Context, userID string, c ProfileChange) (User, error) {
 	u, err := scanUser(s.pool.QueryRow(ctx, `
-		UPDATE users AS u SET display_name = $2, bio = $3, website_url = $4, language = nullif($5, '')
+		UPDATE users AS u SET display_name = $2, bio = $3, website_url = $4, language = nullif($5, ''), comment_order = $6
 		WHERE u.id = $1
-		RETURNING `+userColumns, userID, displayName, bio, websiteURL, language))
+		RETURNING `+userColumns, userID, c.DisplayName, c.Bio, c.WebsiteURL, c.Language, c.CommentOrder))
 	return u, uniqueViolation(err)
 }
 
@@ -211,19 +217,20 @@ type Module struct {
 	Plates                  []Plate
 	BaseStuds               bool // the uncovered area has studs (rule 83)
 	Copies                  int  // how many the owner has (rule 94)
+	CommentsOn              bool // members may comment (rule 96)
 	OwnerID, OwnerName      string
 	OwnerStatus             string
 	CreatedAt, UpdatedAt    time.Time
 }
 
 const moduleColumns = `m.id, m.name, m.width, m.height, m.visibility, m.description, m.project_url,
-	m.plates, m.base_studs, m.copies, u.id, u.display_name, u.status, m.created_at, m.updated_at`
+	m.plates, m.base_studs, m.copies, m.comments_on, u.id, u.display_name, u.status, m.created_at, m.updated_at`
 
 func scanModule(row pgx.Row) (Module, error) {
 	var m Module
 	var plates []byte
 	err := row.Scan(&m.ID, &m.Name, &m.Width, &m.Height, &m.Visibility, &m.Description, &m.ProjectURL,
-		&plates, &m.BaseStuds, &m.Copies, &m.OwnerID, &m.OwnerName, &m.OwnerStatus, &m.CreatedAt, &m.UpdatedAt)
+		&plates, &m.BaseStuds, &m.Copies, &m.CommentsOn, &m.OwnerID, &m.OwnerName, &m.OwnerStatus, &m.CreatedAt, &m.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return m, ErrNotFound
 	}

@@ -215,7 +215,9 @@ func Run(ctx context.Context, store *db.Store, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
-		if _, err := store.UpdateProfile(ctx, u.ID, d.name, d.bio, d.website, u.Language); err != nil {
+		if _, err := store.UpdateProfile(ctx, u.ID, db.ProfileChange{
+			DisplayName: d.name, Bio: d.bio, WebsiteURL: d.website, Language: u.Language, CommentOrder: u.CommentOrder,
+		}); err != nil {
 			return err
 		}
 		ids[d.key] = u.ID
@@ -249,7 +251,7 @@ func Run(ctx context.Context, store *db.Store, log *slog.Logger) error {
 		for _, it := range d.items {
 			p := byName[it.kind+" "+it.name]
 			l.Items = append(l.Items, db.LayoutItem{
-				LayoutItem: domain.LayoutItem{Kind: it.kind, Ref: p.id, X: it.x, Y: it.y, Rotation: it.rotation},
+				LayoutItem: domain.LayoutItem{ID: auth.NewID("i"), Kind: it.kind, Ref: p.id, X: it.x, Y: it.y, Rotation: it.rotation},
 				LastName:   it.name, LastWidth: p.width, LastHeight: p.height,
 			})
 		}

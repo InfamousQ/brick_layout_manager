@@ -1,5 +1,6 @@
 // Layout details sheet (ui/02, US-7.7), opened by tapping the layout's name:
-// name, visibility, description, size, copies (rule 94), number of items, Copy link and
+// name, visibility, description, size, copies (rule 94), the Comments switch
+// (rule 96), Notes from layouts (rule 99), number of items, Copy link and
 // Delete layout. Name and description are saved like any other edit. The
 // size is a draft until Done, and can't be smaller than the items need
 // (rule 88), so nothing is trimmed.
@@ -9,13 +10,15 @@ import { formatNumber, t } from '../../core/i18n.js';
 import { contentSize, LAYOUT_SIZE_MAX } from '../../model/layout.js';
 import { dialogId, openDialog } from '../../ui/dialog.js';
 import { icon } from '../../ui/icons.js';
+import { commentsSwitch } from '../../ui/comment-thread.js';
 import { copiesField } from '../../ui/copies-field.js';
+import { notesFromLayouts } from '../../ui/layout-notes.js';
 import { stepper } from '../../ui/stepper.js';
 
 const DESCRIPTION_MAX = 2000;
 
 // ctx: getState(), setDetails(changes), resize(w, h), setVisibility(v) → Promise,
-// setCopies(n) → Promise, copyLink(), deleteLayout() → Promise<bool>
+// setCopies(n) → Promise, setCommentsOn(on) → Promise, copyLink(), deleteLayout() → Promise<bool>
 export function openLayoutDetails(ctx) {
   const s = ctx.getState();
   const l = s.layout;
@@ -105,7 +108,13 @@ export function openLayoutDetails(ctx) {
         l.items.length ? h('span', { class: 'field-hint' }, t('layouts.sizeNeed', need)) : null,
       ),
       copiesField({ kind: 'layout', value: s.copies, save: ctx.setCopies }),
+      commentsSwitch({ kind: 'layout', on: s.commentsOn, save: ctx.setCommentsOn }),
       h('p', { class: 'muted' }, t('count.items', { count: l.items.length })),
+      h('div', { class: 'sheet-section' },
+        h('h3', { class: 'field-label' }, t('notes.fromLayouts')),
+        h('p', { class: 'field-hint' }, t('notes.fromLayoutsHintLayout')),
+        notesFromLayouts({ kind: 'layout', id: l.id }),
+      ),
       h('div', { class: 'sheet-section' }, h('div', { class: 'actions' }, copy)),
       h('div', { class: 'sheet-section' }, del),
     ),

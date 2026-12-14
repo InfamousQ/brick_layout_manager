@@ -25,6 +25,7 @@ const TAP_SLOP_TOUCH = 10;
 const TAP_SLOP_MOUSE = 4;
 const SELECT = '#E8740C';
 const WARN = '#C62828';
+const NOTE = '#1D5FD1'; // the accent colour: an item with layout notes
 const BACKDROP = '#ECEDEF';
 const MIN_SCALE = 0.02;
 
@@ -172,6 +173,13 @@ export function createLayoutGrid({ getState, onTap, onDragStart, onDragMove, onD
     }
     ctx.setLineDash([]);
 
+    // Items with layout notes: a speech bubble in the top-right corner (ui/02).
+    for (const it of l.items) {
+      if (!s.noteCounts?.get(it.id)) continue;
+      const [x, y, w] = box(footprint(it, s.library));
+      noteMarker(ctx, x + w, y, Math.max(5, Math.min(9, w / 4)));
+    }
+
     const sel = s.selectedId ? findItem(l, s.selectedId) : null;
     const selFp = sel ? footprint(sel, s.library) : null;
     if (selFp) ring(ctx, ...box(selFp));
@@ -185,6 +193,31 @@ export function createLayoutGrid({ getState, onTap, onDragStart, onDragMove, onD
       horizontal: false, length: size.h, thick: RULER_LEFT, offset: oy, scale: sc, count: l.height, dpr: rdpr,
       mark: selFp ? { start: selFp.y, size: selFp.height } : null,
     });
+  }
+
+  // A round speech-bubble marker of radius r centred r inside the corner (cx, cy).
+  function noteMarker(ctx, cx, cy, r) {
+    const x = cx - r - 2;
+    const y = cy + r + 2;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = NOTE;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.stroke();
+    const k = r / 12;
+    ctx.beginPath();
+    ctx.moveTo(x - 6.5 * k, y - 5.5 * k);
+    ctx.lineTo(x + 6.5 * k, y - 5.5 * k);
+    ctx.lineTo(x + 6.5 * k, y + 3 * k);
+    ctx.lineTo(x + 0.5 * k, y + 3 * k);
+    ctx.lineTo(x - 3.5 * k, y + 6.5 * k);
+    ctx.lineTo(x - 3.5 * k, y + 3 * k);
+    ctx.lineTo(x - 6.5 * k, y + 3 * k);
+    ctx.closePath();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
   }
 
   // The orange selection outline with a white inner line, as for plates.

@@ -39,6 +39,9 @@ func (a *api) routes(r chi.Router) {
 	r.Get("/modules/{id}", a.module)
 	r.Get("/layouts/{id}", a.getLayout)
 	r.Get("/gallery/layouts", a.publicLayouts)
+	r.Get("/modules/{id}/comments", a.moduleComments)
+	r.Get("/layouts/{id}/comments", a.layoutComments)
+	r.Get("/layouts/{id}/notes", a.layoutNotes)
 
 	// Signed-in members only.
 	r.Group(func(r chi.Router) {
@@ -61,6 +64,19 @@ func (a *api) routes(r chi.Router) {
 		r.Put("/layouts/{id}/visibility", a.setLayoutVisibility)
 		r.Put("/layouts/{id}/copies", a.setLayoutCopies)
 		r.Get("/layouts/{id}/can-contain/{child}", a.canContain)
+
+		// Comments and layout notes (rules 95–103).
+		r.Post("/modules/{id}/comments", a.postModuleComment)
+		r.Post("/layouts/{id}/comments", a.postLayoutComment)
+		r.Put("/modules/{id}/comments-on", a.setModuleCommentsOn)
+		r.Put("/layouts/{id}/comments-on", a.setLayoutCommentsOn)
+		r.Post("/layouts/{id}/notes", a.addLayoutNote)
+		r.Get("/modules/{id}/layout-notes", a.moduleNotesAbout)
+		r.Get("/layouts/{id}/layout-notes", a.layoutNotesAbout)
+		r.Post("/comments/{id}/replies", a.reply)
+		r.Patch("/comments/{id}", a.editComment)
+		r.Delete("/comments/{id}", a.deleteComment)
+		r.Get("/me/discussions", a.discussions)
 	})
 
 	// Admins only (tech/03, /api/admin).
@@ -248,7 +264,8 @@ func meJSON(u db.User) map[string]any {
 	return map[string]any{
 		"id": u.ID, "email": u.Email, "displayName": u.DisplayName, "roles": u.Roles,
 		"emailConfirmed": u.EmailConfirmed, "bio": u.Bio, "websiteUrl": u.WebsiteURL,
-		"language": nullIfEmpty(u.Language), // null: not chosen yet (rule 84)
+		"language":     nullIfEmpty(u.Language), // null: not chosen yet (rule 84)
+		"commentOrder": u.CommentOrder,          // rule 103
 	}
 }
 
@@ -271,15 +288,16 @@ func (a *api) getMe(w http.ResponseWriter, r *http.Request) {
 func (a *api) updateMe(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r) // never nil: the route requires a user
 	var in struct {
-		DisplayName *string `json:"displayName"`
-		Bio         *string `json:"bio"`
-		WebsiteURL  *string `json:"websiteUrl"`
-		Language    *string `json:"language"`
+		DisplayName  *string `json:"displayName"`
+		Bio          *string `json:"bio"`
+		WebsiteURL   *string `json:"websiteUrl"`
+		Language     *string `json:"language"`
+		CommentOrder *string `json:"commentOrder"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	name, bio, website, lang := u.DisplayName, u.Bio, u.WebsiteURL, u.Language
+	name, bio, website, lang, order := u.DisplayName, u.Bio, u.WebsiteURL, u.Language, u.CommentOrder
 	if in.DisplayName != nil {
 		name = domain.NormalizeDisplayName(*in.DisplayName)
 	}
@@ -296,11 +314,19 @@ func (a *api) updateMe(w http.ResponseWriter, r *http.Request) {
 			errs["language"] = *domain.ErrLanguage
 		}
 	}
+	if in.CommentOrder != nil {
+		order = *in.CommentOrder
+		if !domain.IsCommentOrder(order) {
+			errs["commentOrder"] = *domain.ErrCommentOrder
+		}
+	}
 	if len(errs) > 0 {
 		writeFieldErrors(w, http.StatusBadRequest, "invalid_input", errs)
 		return
 	}
-	user, err := a.store.UpdateProfile(r.Context(), u.ID, name, bio, website, lang)
+	user, err := a.store.UpdateProfile(r.Context(), u.ID, db.ProfileChange{
+		DisplayName: name, Bio: bio, WebsiteURL: website, Language: lang, CommentOrder: order,
+	})
 	switch {
 	case errors.Is(err, db.ErrDisplayNameTaken):
 		writeFieldErrors(w, http.StatusConflict, "already_in_use", domain.Field("displayName", domain.ErrDisplayNameTaken))
@@ -329,11 +355,12 @@ func moduleJSON(m db.Module, withNotes bool, v domain.Viewer) map[string]any {
 	out := map[string]any{
 		"id": m.ID, "name": m.Name, "width": m.Width, "height": m.Height,
 		"visibility": m.Visibility, "description": m.Description, "projectUrl": m.ProjectURL,
-		"plates":    plates,
-		"baseStuds": m.BaseStuds,
-		"owner":     map[string]string{"id": m.OwnerID, "displayName": m.OwnerName},
-		"createdAt": m.CreatedAt.UTC(),
-		"updatedAt": m.UpdatedAt.UTC(),
+		"plates":     plates,
+		"baseStuds":  m.BaseStuds,
+		"commentsOn": m.CommentsOn,
+		"owner":      map[string]string{"id": m.OwnerID, "displayName": m.OwnerName},
+		"createdAt":  m.CreatedAt.UTC(),
+		"updatedAt":  m.UpdatedAt.UTC(),
 	}
 	if domain.SeesCopies(v, m.OwnerID) {
 		out["copies"] = m.Copies

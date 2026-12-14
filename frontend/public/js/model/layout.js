@@ -2,10 +2,12 @@
 // No DOM; every function returns a new layout and leaves the old one as it was.
 //
 // A layout is { id, name, width, height, description, items }. An item is
-// { id, kind: 'module' | 'layout', ref, x, y, rotation }: x / y are the
+// { id, kind: 'module' | 'layout', ref, x, y, rotation, notes }: x / y are the
 // top-left stud of the area it covers, counted from 1, and rotation turns it
-// clockwise in 90° steps. `id` exists only in the browser, to keep the
-// selection; it isn't saved.
+// clockwise in 90° steps. `id` is the item's own: made here when the item is
+// added and kept from save to save, so its layout notes stay with it while it
+// is moved, turned or reordered (rule 100, tech/03). `notes` is how many
+// notes are on it, as the API last said; it isn't saved.
 //
 // The library holds what the items place: { modules, layouts, unavailable },
 // each keyed by ID, as the API sends it.
@@ -15,11 +17,17 @@ export const MAX_ITEMS = 1000;
 export const NEW_LAYOUT = { width: 192, height: 96 };
 export const ROTATIONS = [0, 90, 180, 270];
 
-let nextId = 1;
-const newId = () => `i${nextId++}`;
+// A new item's ID: random, so it can't meet another item's, even one
+// removed earlier whose notes stay with the layout.
+function newId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return `i_${[...bytes].map((b) => b.toString(36).padStart(2, '0')).join('')}`;
+}
 
+// The layout as the editor keeps it: every item has its ID (the server gives
+// one to items saved before IDs existed).
 export function withItemIds(layout) {
-  return { ...layout, items: (layout.items ?? []).map((it) => ({ ...it, id: newId() })) };
+  return { ...layout, items: (layout.items ?? []).map((it) => (it.id ? it : { ...it, id: newId() })) };
 }
 
 // The layout as the API saves it (tech/03).
@@ -29,7 +37,7 @@ export function toSaved(layout) {
     width: layout.width,
     height: layout.height,
     description: layout.description ?? '',
-    items: layout.items.map(({ kind, ref, x, y, rotation }) => ({ kind, ref, x, y, rotation })),
+    items: layout.items.map(({ id, kind, ref, x, y, rotation }) => ({ id, kind, ref, x, y, rotation })),
   };
 }
 
@@ -140,7 +148,7 @@ export function duplicateItem(layout, library, id) {
   const spots = [[fp.x + fp.width, fp.y], [fp.x, fp.y + fp.height], [fp.x - fp.width, fp.y], [fp.x, fp.y - fp.height]];
   const [x, y] = spots.find(([sx, sy]) => free(sx, sy)) ?? spots[0];
   const to = clampInto(layout, x, y, fp.width, fp.height);
-  const copy = { ...it, id: newId(), ...to };
+  const copy = { ...it, id: newId(), notes: 0, ...to }; // Duplicate doesn't copy notes (US-7.6)
   return { layout: { ...layout, items: [...layout.items, copy] }, id: copy.id };
 }
 
